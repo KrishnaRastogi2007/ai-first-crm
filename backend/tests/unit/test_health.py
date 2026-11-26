@@ -23,8 +23,12 @@ class FakeConnection:
     async def __aexit__(self, exc_type, exc, tb):
         return False
 
-    async def execute(self, statement):
-        return None
+    async def scalar(self, statement):
+        assert str(statement) == "SELECT current_database()"
+        return "crm_health_test"
+
+    async def scalars(self, statement):
+        return health_module.schema_heads()
 
 
 class FakeEngine:
@@ -53,6 +57,7 @@ def test_ready_returns_200_when_database_is_available(monkeypatch):
     assert response.json() == {
         "status": "ready",
         "database": "available",
+        "database_name": "crm_health_test",
     }
 
 

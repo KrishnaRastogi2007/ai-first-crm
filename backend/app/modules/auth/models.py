@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -49,6 +49,15 @@ class Users(Base):
 
 class UserSession(Base):
     __tablename__ = "user_sessions"
+    __table_args__ = (
+        Index(
+            "uq_user_sessions_active_family",
+            "session_family_id",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
@@ -66,6 +75,8 @@ class UserSession(Base):
         unique=True,
         index=True,
     )
+
+    session_family_id: Mapped[str] = mapped_column(String(36), nullable=False)
 
     # IPv4/IPv6 text representation.
     ip_address: Mapped[str | None] = mapped_column(

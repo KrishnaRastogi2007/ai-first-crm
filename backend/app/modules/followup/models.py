@@ -8,6 +8,8 @@ from app.db.base import Base
 
 class FollowUp(Base):
     __tablename__ = "followups"
+    request_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+    request_hash: Mapped[str | None] = mapped_column(String(64))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 

@@ -1,3 +1,4 @@
+import hmac
 
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -55,6 +56,7 @@ async def verify_password(
 def create_access_token(
     user_id: int,
     token_version: int,
+    session_family_id: str,
 ) -> str:
     now = datetime.now(timezone.utc)
 
@@ -66,6 +68,7 @@ def create_access_token(
         "sub": str(user_id),
         "type": "access",
         "jti": str(uuid4()),
+        "sid": session_family_id,
         "token_version": token_version,
         "iat": int(now.timestamp()),
         "exp": int(expire_time.timestamp()),
@@ -85,12 +88,17 @@ def decode_access_token(token: str) -> dict | None:
             token,
             settings.JWT_SECRET_KEY,
             algorithms=[JWT_ALGORITHM],
+            options={"require": ["sub", "jti", "iat", "exp", "sid", "token_version"]},
         )
 
         if payload.get("type") != "access":
             return None
 
         if not payload.get("sub") or not payload.get("jti"):
+            return None
+
+        session_family_id = payload["sid"]
+        if not isinstance(session_family_id, str) or len(session_family_id) != 36:
             return None
 
         token_version = payload.get("token_version")
@@ -138,6 +146,7 @@ def decode_refresh_token(token: str) -> dict | None:
             token,
             settings.JWT_REFRESH_SECRET_KEY,
             algorithms=[JWT_ALGORITHM],
+            options={"require": ["sub", "jti", "iat", "exp"]},
         )
 
         if payload.get("type") != "refresh":
@@ -150,3 +159,8 @@ def decode_refresh_token(token: str) -> dict | None:
 
     except jwt.InvalidTokenError:
         return None
+
+
+def ai_write_signature(token: str, method: str, path: str) -> str:
+    message = f"crm-ai-write\n{method}\n{path}\n{token}".encode()
+    return hmac.digest(settings.JWT_SECRET_KEY.encode(), message, "sha256").hex()

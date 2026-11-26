@@ -1,4 +1,3 @@
-
 """LangGraph nodes for the HCP agent."""
 
 import logging
@@ -6,32 +5,17 @@ from typing import Any
 
 from langchain_core.messages import SystemMessage
 from langchain_core.runnables import RunnableConfig
-from langgraph.graph import MessagesState
+from app.agents.hcp_agent.state import HCPAgentState
 
+from app.agents.hcp_agent.prompts import HCP_SYSTEM_PROMPT
 from app.agents.hcp_agent.tool_registry import get_hcp_tools
 from app.integrations.llm import groq_client
 
 logger = logging.getLogger(__name__)
 
 
-HCP_SYSTEM_PROMPT = """
-You are an assistant for a Healthcare Professional (HCP) CRM.
-
-Use the search_hcp tool when the user asks to find HCP records
-or retrieve an HCP by ID.
-
-Use the log_interaction tool when the user asks to record a
-meeting, call, email, or other interaction with an HCP.
-
-Never invent HCP records or claim an action succeeded unless
-the relevant tool confirms the result.
-
-Explain search results and action outcomes clearly and concisely.
-"""
-
-
 async def call_model(
-    state: MessagesState,
+    state: HCPAgentState,
     config: RunnableConfig,
 ) -> dict[str, Any]:
     """Call Groq with the conversation and registered HCP tools."""

@@ -1,8 +1,10 @@
+from hashlib import sha256
 
 from datetime import datetime, timezone
 
 from ua_parser import parse
 
+from app.core.authorization import Permission, has_permission
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -13,6 +15,12 @@ from app.core.security import (
 from app.modules.auth.models import UserSession, Users
 from app.modules.auth.repository import UserRepository
 from app.modules.auth.schemas import UserCreate, UserRole
+
+# Generated with the same Argon2 settings used for new accounts.
+DUMMY_PASSWORD_HASH = (
+    "$argon2id$v=19$m=65536,t=3,p=4$VWhwMxGWLxGb6eAQYSSwoA"
+    "$G9l12af3eKukaArn256wCoI+k7KCaYl//1YkF7CYezI"
+)
 
 
 def get_device_name(
@@ -82,11 +90,7 @@ class UserService:
         return await self.repository.get_by_id(user_id)
 
     async def create_user(self, user_data: UserCreate):
-        existing_user = await self.repository.get_by_email(
-            user_data.email
-        )
-
-        if existing_user is not None:
+        if await self.repository.email_exists(user_data.email):
             return None
 
         hashed_password = await hash_password(user_data.password)
@@ -109,23 +113,17 @@ class UserService:
         user_agent: str | None = None,
         sec_ch_ua: str | None = None,
     ):
+        email = email.strip()
         user = await self.repository.get_by_email(email)
-
-        if user is None:
-            return None
 
         password_valid = await verify_password(
             password,
-            user.password_hash,
+            user.password_hash if user is not None else DUMMY_PASSWORD_HASH,
         )
 
-        if not password_valid or not user.is_active:
+        if user is None or not password_valid or not user.is_active:
             return None
 
-        access_token = create_access_token(
-            user.id,
-            token_version=user.token_version,
-        )
         refresh_token = create_refresh_token(user.id)
 
         payload = decode_refresh_token(refresh_token)
@@ -143,6 +141,7 @@ class UserService:
         user_session = UserSession(
             user_id=user.id,
             refresh_token_jti=payload["jti"],
+            session_family_id=payload["jti"],
             ip_address=ip_address,
             user_agent=user_agent,
             device_name=get_device_name(
@@ -152,10 +151,17 @@ class UserService:
             expires_at=expires_at,
         )
 
-        await self.repository.create_session(user_session)
+        created = await self.repository.create_session(
+            user_session,
+            expected_token_version=user.token_version,
+        )
+        if not created:
+            return None
 
         return {
-            "access_token": access_token,
+            "access_token": create_access_token(
+                user.id, user.token_version, user_session.session_family_id
+            ),
             "refresh_token": refresh_token,
             "token_type": "bearer",
         }
@@ -186,9 +192,13 @@ class UserService:
 
         if (
             session.user_id != user_id
-            or session.revoked_at is not None
             or session.expires_at <= now
         ):
+            return None
+
+        if session.revoked_at is not None:
+            if getattr(session, "last_used_at", None) is not None:
+                await self.repository.revoke_session_family(user_id, session.session_family_id)
             return None
 
         user = await self.repository.get_by_id(user_id)
@@ -196,10 +206,6 @@ class UserService:
         if user is None or not user.is_active:
             return None
 
-        new_access_token = create_access_token(
-            user.id,
-            token_version=user.token_version,
-        )
         new_refresh_token = create_refresh_token(user.id)
 
         new_payload = decode_refresh_token(new_refresh_token)
@@ -217,6 +223,7 @@ class UserService:
         new_session = UserSession(
             user_id=user.id,
             refresh_token_jti=new_payload["jti"],
+            session_family_id=session.session_family_id,
             ip_address=session.ip_address,
             user_agent=session.user_agent,
             device_name=session.device_name,
@@ -227,13 +234,16 @@ class UserService:
             old_jti=jti,
             user_id=user.id,
             new_session=new_session,
+            expected_token_version=user.token_version,
         )
 
         if not rotated:
             return None
 
         return {
-            "access_token": new_access_token,
+            "access_token": create_access_token(
+                user.id, user.token_version, new_session.session_family_id
+            ),
             "refresh_token": new_refresh_token,
             "token_type": "bearer",
         }
@@ -242,13 +252,24 @@ class UserService:
         self,
         user_id: int,
         role: UserRole,
+        actor_id: int,
     ):
+        await self.repository.lock_role_changes()
+        actor = await self.repository.get_by_id(actor_id, fresh=True)
+        if (
+            actor is None
+            or not actor.is_active
+            or not has_permission(actor.role, Permission.USERS_MANAGE)
+            or actor_id == user_id
+        ):
+            raise PermissionError("You cannot change this user's role.")
+
         user = await self.repository.get_by_id(user_id)
 
         if user is None:
             return None
 
-        if user.role == "admin" and role.value != "admin":
+        if user.is_active and user.role == "admin" and role.value != "admin":
             active_admins = (
                 await self.repository.count_active_admins()
             )
@@ -296,12 +317,10 @@ class UserService:
 
         new_password_hash = await hash_password(new_password)
 
-        await self.repository.update_password_and_revoke_sessions(
+        return await self.repository.update_password_and_revoke_sessions(
             user=user,
             password_hash=new_password_hash,
         )
-
-        return True
 
     async def logout_user_session(
         self,
@@ -328,14 +347,25 @@ class UserService:
         if session is None or session.user_id != user_id:
             return False
 
-        if session.revoked_at is not None:
-            return True
-
         now = datetime.now(timezone.utc)
 
         if session.expires_at <= now:
             return False
 
-        await self.repository.revoke_session(session)
+        return await self.repository.revoke_session_family(
+            user_id, session.session_family_id,
+        )
 
-        return True
+    async def queue_password_reset(self, email: str) -> None:
+        user = await self.repository.get_by_email(email)
+        if user is not None and user.is_active:
+            await self.repository.enqueue_reset(user)
+
+    async def reset_password(self, token: str, new_password: str) -> bool:
+        row = await self.repository.consume_reset_token(sha256(token.encode()).hexdigest())
+        if row is None:
+            return False
+        user = await self.repository.get_by_id(row.user_id)
+        if user is None or not user.is_active or user.token_version != row.token_version:
+            return False
+        return await self.repository.update_password_and_revoke_sessions(user, await hash_password(new_password))

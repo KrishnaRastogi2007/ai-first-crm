@@ -2,15 +2,23 @@ from sqlalchemy import select , func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.interaction.models import Interaction
+from app.modules.followup.models import FollowUp
 
 
 class InteractionRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_all(self,limit:int,offset:int):
+    async def get_all(self, limit: int, offset: int, user_id: int | None = None,
+                      hcp_id: int | None = None, subject: str | None = None):
+        filters = [] if user_id is None else [Interaction.user_id == user_id]
+        if hcp_id is not None:
+            filters.append(Interaction.hcp_id == hcp_id)
+        if subject:
+            filters.append(Interaction.subject.icontains(subject, autoescape=True))
         result = await self.db.execute(
             select(Interaction)
+            .where(*filters)
             .order_by(Interaction.id)
             .offset(offset)
             .limit(limit)
@@ -18,16 +26,21 @@ class InteractionRepository:
 
         items = result.scalars().all()
         count_result = await self.db.execute(
-            select(func.count()).select_from(Interaction)
+            select(func.count()).select_from(Interaction).where(*filters)
         )
         total = count_result.scalar_one()
 
         return items,total
 
-    async def get_by_id(self, interaction_id: int):
-        result = await self.db.execute(
-            select(Interaction).where(Interaction.id == interaction_id)
-        )
+    async def get_by_id(
+        self, interaction_id: int, user_id: int | None = None, *, for_update: bool = False
+    ):
+        query = select(Interaction).where(Interaction.id == interaction_id)
+        if user_id is not None:
+            query = query.where(Interaction.user_id == user_id)
+        if for_update:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        result = await self.db.execute(query)
 
         return result.scalar_one_or_none()
 
@@ -39,6 +52,23 @@ class InteractionRepository:
         await self.db.refresh(interaction)
 
         return interaction
+
+    async def create_with_followups(self, interaction, actions):
+        self.db.add(interaction)
+        await self.db.flush()
+        self.db.add_all([
+            FollowUp(interaction_id=interaction.id, assigned_to=interaction.user_id,
+                     status="pending", notes=action.notes, due_date=action.due_date)
+            for action in actions
+        ])
+        await self.db.commit()
+        await self.db.refresh(interaction)
+        return interaction
+
+    async def lock_request(self, key: str):
+        lock_id = int.from_bytes(bytes.fromhex(key[:16]), "big", signed=True)
+        await self.db.execute(select(func.pg_advisory_xact_lock(lock_id)))
+        return await self.db.scalar(select(Interaction).where(Interaction.request_key == key))
 
     async def update(self, interaction: Interaction):
         await self.db.commit()

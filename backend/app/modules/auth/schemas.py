@@ -35,16 +35,28 @@ def validate_password_rules(password: str) -> str:
 
 
 class UserCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    password: str=Field(min_length=8)
-    phone: str | None = None
+    password: str = Field(min_length=8, max_length=80)
+    phone: str | None = Field(default=None, max_length=20)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        email = value.lower()
+        if len(email) > 150:
+            raise ValueError("Email must be at most 150 characters")
+        return email
 
     @field_validator("password")
     @classmethod
-
-    def validate_password(cls,password :str) ->str:
-     return validate_password_rules(password)
+    def validate_password(cls, password: str) -> str:
+        return validate_password_rules(password)
 
 
 
@@ -84,6 +96,16 @@ class RefreshTokenRequest(BaseModel):
     refresh_token: str
 
 
+class UserSessionResponse(BaseModel):
+    id: int
+    device_name: str | None
+    ip_address: str | None
+    created_at: datetime
+    last_used_at: datetime | None
+    expires_at: datetime
+    is_current: bool
+
+
 class ChangePasswordRequest(BaseModel):
     current_password:str =Field(min_length=1)
     new_password :str = Field(min_length=8,max_length=80)
@@ -107,3 +129,13 @@ class TokenResponse(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str
+
+
+class ForgotPassword(BaseModel):
+    email: EmailStr
+
+
+class ResetPassword(BaseModel):
+    token: str = Field(min_length=40, max_length=128)
+    new_password: str = Field(min_length=8, max_length=80)
+    validate_password = field_validator("new_password")(validate_password_rules)

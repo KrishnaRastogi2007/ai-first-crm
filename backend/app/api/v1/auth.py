@@ -2,6 +2,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 
+from app.api.middleware.rate_limit import limit_login_attempts, limit_signup
+from app.core.config import settings
 from app.core.dependencies import get_current_user, get_user_service
 from app.modules.auth.schemas import (
     ChangePasswordRequest,
@@ -15,12 +17,31 @@ from app.modules.auth.service import UserService
 router = APIRouter()
 
 
-@router.post("/auth/register", response_model=UserResponse)
+def public_registration_enabled() -> bool:
+    if settings.ALLOW_PUBLIC_REGISTRATION is None:
+        return settings.APP_ENV != "production"
+    return settings.ALLOW_PUBLIC_REGISTRATION
+
+
+@router.get("/auth/registration-status")
+async def registration_status():
+    return {"enabled": public_registration_enabled()}
+
+
+@router.post("/auth/register", response_model=UserResponse, dependencies=[Depends(limit_signup)])
 async def register_user(
     user_data: UserCreate,
     service: UserService = Depends(get_user_service),
 ):
-    user = await service.create_user(user_data)
+    if not public_registration_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Public registration is disabled.",
+        )
+
+    user = None
+    if user_data.email != settings.INITIAL_ADMIN_EMAIL.lower():
+        user = await service.create_user(user_data)
 
     if user is None:
         raise HTTPException(
@@ -31,7 +52,11 @@ async def register_user(
     return user
 
 
-@router.post("/auth/login", response_model=TokenResponse)
+@router.post(
+    "/auth/login",
+    response_model=TokenResponse,
+    dependencies=[Depends(limit_login_attempts)],
+)
 async def login_user(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),

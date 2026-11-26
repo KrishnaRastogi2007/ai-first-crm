@@ -17,7 +17,7 @@ Database: PostgreSQL
 
 Font: Inter
 
----> AI-first CRM backend for managing healthcare professionals (HCPs), interactions, follow-ups, and users. The implemented application is currently centered on a FastAPI + PostgreSQL CRUD API; the LangGraph/Groq AI assistant and React frontend are mostly planned structure rather than working code in the current repository.
+The FastAPI backend manages HCP records, interactions, follow-ups and user sessions. The LangGraph assistant uses Groq and calls the CRM API under the signed-in user's permissions. See the [backend setup guide](backend/README.MD) for deployment and verification.
 Stack
 Language(s): Python 98.5%, Mako 1.4%, Dockerfile 0.1%
 
@@ -180,15 +180,14 @@ Follow-up CRUD	Implemented
 User lookup	Implemented
 React UI	Structure exists, source files are empty
 Redux store	Empty placeholder files
-AI chat endpoint	chat.py is empty
-LangGraph agent	Planned directory, no working graph files found
-Groq integration	Described in documentation, not implemented in current source
-CRM AI tools	Described in documentation, not implemented in current source
-Background workers	Planned, no working worker implementation found
-Redis/object storage	Described in architecture documentation, not configured in the repository
-Audit logging	Planned directory, no complete implementation found
-Production reverse proxy/observability	Documentation only
-The docs/Readme.md is an architecture/design document. It describes a future system with LangGraph, six CRM tools, Redis, object storage, workers, notifications, and observability. Those components should not be treated as part of the currently executable implementation yet.
+AI chat endpoint    Authenticated chat with per-user conversation history
+LangGraph agent    CRM tools for logging, edits, follow-ups, history, search and summarization
+Groq integration    Chat, transcription and optional automatic meeting summaries
+Background workers    PostgreSQL-backed email delivery and summary processing
+Audio storage    Interaction recordings are stored in PostgreSQL
+Audit logging    Admin-only API for HCP, assignment, interaction, follow-up and account changes
+
+The architecture document describes additional deployment options. For the current service profiles and configuration, see the [backend setup guide](backend/README.MD).
 
 How to run it
 The shortest current backend path is:

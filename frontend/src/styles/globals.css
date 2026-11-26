@@ -1,0 +1,404 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #172e40;
+  background: #f3f6f8;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: white;
+  border: 1px solid #bdcad1;
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: #163747;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #37aaa9;
+  outline-offset: 2px;
+}
+.primary {
+  background: #086960;
+  color: white;
+  border-color: #086960;
+  padding: 11px 18px;
+  font-weight: 600;
+}
+.link {
+  border: 0;
+  background: transparent;
+  color: #086960;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0 0 14px;
+}
+h1 {
+  font-size: clamp(30px, 4vw, 48px);
+  letter-spacing: -0.045em;
+}
+h2 {
+  font-size: 28px;
+  letter-spacing: -0.035em;
+}
+p {
+  color: #516675;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+small,
+.eyebrow,
+.navlabel {
+  font-size: 12px;
+}
+.eyebrow,
+.navlabel {
+  display: block;
+  font-weight: 650;
+  letter-spacing: 0.13em;
+  margin-bottom: 12px;
+  color: #527374;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.045em;
+}
+.brand svg {
+  color: #89ddd0;
+}
+.login {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.brandpanel,
+aside {
+  background: #102e39;
+  color: #fff;
+}
+.brandpanel {
+  padding: clamp(26px, 5vw, 88px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    radial-gradient(ellipse at bottom right, #155652, transparent 70%), #102e39;
+}
+.brandpanel h1 {
+  font-size: clamp(50px, 7vw, 108px);
+  line-height: 1;
+  letter-spacing: -0.065em;
+}
+.brandpanel p,
+.brandpanel .eyebrow,
+.brandpanel small {
+  color: #b8d8d3;
+}
+.brandpanel p {
+  max-width: 330px;
+}
+.pulse {
+  color: #81c7b6;
+  margin: 22px 0;
+}
+.signin {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: white;
+}
+.signin form {
+  width: min(360px, 100%);
+}
+.signin svg {
+  color: #086960;
+}
+.signin .primary svg {
+  color: white;
+}
+.signin h2 {
+  margin-top: 20px;
+}
+.signin button {
+  width: 100%;
+  margin-top: 10px;
+}
+label {
+  display: grid;
+  gap: 6px;
+  margin: 15px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+input,
+textarea,
+select {
+  width: 100%;
+  border: 1px solid #b7c7cc;
+  background: white;
+  border-radius: 5px;
+  padding: 11px;
+  color: #193540;
+}
+textarea {
+  min-height: 90px;
+}
+.shell {
+  display: grid;
+  grid-template-columns: 228px 1fr;
+  min-height: 100dvh;
+}
+aside {
+  padding: 30px 16px;
+  display: flex;
+  flex-direction: column;
+}
+aside .brand {
+  padding: 0 8px 48px;
+}
+.navlabel {
+  color: #8caeae;
+  padding: 0 12px;
+}
+nav button,
+.identity button {
+  width: 100%;
+  justify-content: flex-start;
+  background: transparent;
+  color: #d4e3e4;
+  border: 0;
+  padding: 12px;
+}
+nav button.active {
+  color: white;
+  background: #21524f;
+  border-left: 3px solid #71c9ad;
+}
+.identity {
+  margin-top: auto;
+  padding: 28px 8px 0;
+}
+.identity small {
+  display: block;
+  color: #a7c6c8;
+  margin: 6px 0;
+  text-transform: capitalize;
+}
+.content {
+  min-width: 0;
+}
+header {
+  background: white;
+  border-bottom: 1px solid #d8e1e4;
+  padding: 21px 4%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+.body {
+  padding: 40px 4%;
+}
+.heading,
+.toolbar,
+footer,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.heading {
+  margin-bottom: 25px;
+}
+.heading h1 {
+  margin: 0;
+}
+.card,
+dialog {
+  background: white;
+  border: 1px solid #d5dfe3;
+  border-radius: 10px;
+  padding: 24px;
+}
+.tablecard {
+  padding: 0;
+}
+.toolbar,
+footer {
+  padding: 16px 20px;
+}
+.toolbar h3 {
+  margin: 0;
+}
+.toolbar small {
+  color: #54747a;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.search input {
+  max-width: 220px;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+th,
+td {
+  padding: 13px 18px;
+  border-top: 1px solid #e3e9eb;
+  font-size: 14px;
+}
+th {
+  background: #f5f8f8;
+  color: #4e6771;
+  text-transform: capitalize;
+}
+.empty {
+  padding: 32px;
+  text-align: center;
+}
+footer {
+  justify-content: flex-end;
+  border-top: 1px solid #e3e9eb;
+}
+footer span {
+  margin-right: auto;
+}
+.actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+dialog[open] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(550px, 95vw);
+  height: fit-content;
+  max-height: 88dvh;
+  overflow: auto;
+  box-shadow: 0 0 0 100vmax #132d3c77;
+  z-index: 4;
+}
+dialog .toolbar {
+  padding: 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) 2fr;
+  gap: 10px;
+}
+dt {
+  text-transform: capitalize;
+  color: #607781;
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+article {
+  padding: 14px 0;
+  border-bottom: 1px solid #dde6e8;
+}
+article button {
+  margin-left: 12px;
+}
+[role="alert"] {
+  color: #a12c30;
+}
+.mobile {
+  display: none;
+}
+@media (max-width: 760px) {
+  .shell,
+  .login {
+    grid-template-columns: 1fr;
+  }
+  .brandpanel {
+    gap: 20px;
+  }
+  .brandpanel > div:nth-child(2),
+  .brandpanel small {
+    display: none;
+  }
+  .login {
+    grid-template-rows: auto 1fr;
+  }
+  .mobile {
+    display: inline-flex;
+  }
+  aside {
+    display: none;
+  }
+  aside.open {
+    display: flex;
+  }
+  .body {
+    padding: 24px 14px;
+  }
+  .heading,
+  .toolbar {
+    flex-wrap: wrap;
+  }
+  .card {
+    padding: 16px;
+  }
+  .tablecard {
+    padding: 0;
+  }
+}
+.interaction-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 24px;
+}
+dialog:has(.interaction-layout) {
+  width: min(1050px, 96vw);
+}
+.interaction-layout fieldset {
+  border: 1px solid #d5dfe3;
+  border-radius: 8px;
+  margin: 14px 0;
+  padding: 14px;
+}
+.interaction-layout input[type="checkbox"] {
+  width: auto;
+}
+@media (max-width: 800px) {
+  .interaction-layout {
+    grid-template-columns: 1fr;
+  }
+}

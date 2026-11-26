@@ -1,13 +1,13 @@
-"""
-Voice/text:
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool
 
-Long conversation
-       ↓
-Groq LLM
-       ↓
-Summary
-       ↓
-Structured interaction
+from app.tools.crm_request import crm_request
 
-Ye tera AI feature visually impressive bana sakta hai.
-"""
+
+@tool
+async def summarize_interaction(config: RunnableConfig, interaction_id: int) -> dict:
+    """Fetch the source notes and subject for the assistant to summarize."""
+    record = await crm_request(config, "GET", f"interactions/{interaction_id}")
+    if "error" in record:
+        return record
+    return {field: record[field] for field in ("subject", "notes", "interaction_date")}

@@ -1,0 +1,246 @@
+import asyncio
+import os
+from datetime import datetime, timedelta, timezone
+from functools import partial
+from uuid import uuid4
+from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.core.security import hash_password
+from app.db.database import get_db
+from app.main import app
+from app.modules.auth.models import Users
+from app.agents.hcp_agent.tool_registry import get_hcp_tools
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv("CRM_TEST_DATABASE_URL"), reason="requires isolated PostgreSQL")
+async def test_crm_write_and_audit(monkeypatch):
+    engine = create_async_engine(os.environ["CRM_TEST_DATABASE_URL"])
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    email = f"{uuid4()}@example.org"
+    password = "Crm-test-password1!"
+
+    async def test_db():
+        async with sessions() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, test_db)
+    try:
+        async with sessions.begin() as db:
+            admin = Users(name="Admin", email=email, password_hash=await hash_password(password), role="admin")
+            rep = Users(name="Rep", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
+                        role="field_representative")
+            db.add_all([admin, rep])
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test/api/v1/") as client:
+            ready = await client.get("http://test/ready")
+            assert ready.status_code == 200
+            assert ready.json()["database_name"] == engine.url.database
+            login = await client.post("auth/login", data={"username": email.upper(), "password": password})
+            assert login.status_code == 200
+            tokens = login.json()
+            client.headers["Authorization"] = f"Bearer {tokens['access_token']}"
+            assert (await client.get("users")).status_code == 200
+            logout = await client.post("auth/logout", json={"refresh_token": tokens["refresh_token"]})
+            assert logout.status_code == 200
+            assert (await client.get("users")).status_code == 401
+            login = await client.post("auth/login", data={"username": email, "password": password})
+            assert login.status_code == 200
+            fresh_tokens = login.json()
+            assert fresh_tokens["access_token"] != tokens["access_token"]
+            client.headers["Authorization"] = f"Bearer {fresh_tokens['access_token']}"
+            assert (await client.get("users")).status_code == 200
+            rep_login = {"username": rep.email, "password": password}
+            rep_tokens = (await client.post("auth/login", data=rep_login)).json()
+            assert (await client.post(f"users/{rep.id}/deactivate")).status_code == 204
+            assert (await client.post("auth/login", data=rep_login)).status_code == 401
+            assert (await client.post(f"users/{rep.id}/activate")).status_code == 204
+            assert (await client.get("users/me", headers={
+                "Authorization": f"Bearer {rep_tokens['access_token']}",
+            })).status_code == 401
+            fresh_rep = await client.post("auth/login", data=rep_login)
+            assert fresh_rep.status_code == 200
+            rep_access = fresh_rep.json()["access_token"]
+            assert (await client.post(f"users/{rep.id}/activate", headers={
+                "Authorization": f"Bearer {rep_access}",
+            })).status_code == 403
+            hcp = await client.post("hcps", json={"name": "Test", "specialty": "Cardiology", "phone": "1234567890"})
+            hid = hcp.json()["id"]
+            edited = await client.patch(f"hcps/{hid}", json={"specialty": "Neurology"})
+            assert edited.status_code == 200
+            assert edited.json()["phone"] == "1234567890"
+            page = (await client.get("hcps", params={"limit": 1})).json()
+            assert page["page"] == 1 and page["limit"] == 1 and len(page["items"]) == 1
+            assigned = await client.patch(f"hcps/{hid}/assignment", json={"assigned_to": rep.id})
+            assert assigned.status_code == 200
+            data = {"hcp_id": hid, "subject": "Follow-up visit", "interaction_type": "Meeting"}
+            key = {"Idempotency-Key": str(uuid4())}
+            created = await client.post("interactions", json=data, headers=key)
+            assert created.status_code == 200
+            replay = await client.post("interactions", json=data, headers=key)
+            assert replay.json()["id"] == created.json()["id"]
+            iid = created.json()["id"]
+            tools = {tool.name: tool for tool in get_hcp_tools()}
+            admin_config = {"configurable": {"access_token": fresh_tokens["access_token"]}}
+            rep_config = {"configurable": {"access_token": rep_access}}
+            due_date = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+            with monkeypatch.context() as patch_client:
+                patch_client.setattr("httpx.AsyncClient", partial(
+                    AsyncClient, transport=ASGITransport(app=app),
+                ))
+                async def invoke(name, args, config=admin_config):
+                    return await tools[name].ainvoke(args, config=config)
+
+                hcp_result = await invoke("search_hcp", {"hcp_id": hid}, rep_config)
+                assert hcp_result["data"]["id"] == hid
+                hidden = await invoke("summarize_interaction", {"interaction_id": iid}, rep_config)
+                assert hidden["status"] == 404
+                visible = await invoke("summarize_interaction", {"interaction_id": iid})
+                assert visible["subject"] == data["subject"]
+                history = await invoke("interaction_history", {"hcp_id": hid, "limit": 1}, rep_config)
+                assert history["items"] == [] and history["limit"] == 1
+                search = await invoke("search_interaction", {"subject": data["subject"], "limit": 1})
+                assert [item["id"] for item in search["items"]] == [iid]
+                rejected = await invoke(
+                    "edit_interaction", {"interaction_id": iid, "subject": "Forbidden"}, rep_config,
+                )
+                assert rejected["success"] is False
+                rejected = await invoke("follow_up", {"interaction_id": iid, "due_date": due_date}, rep_config)
+                assert rejected["status"] == 404
+                logged = await invoke(
+                    "log_interaction",
+                    {"hcp_id": hid, "subject": "Tool call", "interaction_type": "call", "notes": "Clear me"},
+                    rep_config,
+                )
+                assert logged["data"]["user_id"] == rep.id
+                logged_id = logged["data"]["id"]
+                edited = await invoke("edit_interaction", {"interaction_id": logged_id, "clear_notes": True}, rep_config)
+                assert edited["data"]["notes"] is None
+                assert edited["data"]["subject"] == "Tool call"
+                scheduled = await invoke("follow_up", {"interaction_id": logged_id, "due_date": due_date}, rep_config)
+                assert scheduled["assigned_to"] == rep.id
+            patch = {"notes": "First edit", "expected_updated_at": created.json()["updated_at"]}
+            assert (await client.patch(f"interactions/{iid}", json=patch)).status_code == 200
+            patch["notes"] = "Stale edit"
+            assert (await client.patch(f"interactions/{iid}", json=patch)).status_code == 409
+            from app.workers import summaries
+            monkeypatch.setattr(summaries, "SessionLocal", sessions)
+            monkeypatch.setattr(summaries, "summarize_notes", AsyncMock(return_value="Visit summary"))
+            assert await summaries.summarize_next_meeting()
+            assert (await client.get(f"interactions/{iid}")).json()["meeting_summary"] == "Visit summary"
+            assert (await client.delete(f"hcps/{hid}")).status_code == 409
+            followup = {"interaction_id": iid, "assigned_to": admin.id, "due_date": datetime.now(timezone.utc).isoformat()}
+            first, retry = await asyncio.gather(*(
+                client.post("followups", json=followup, headers=key) for _ in range(2)
+            ))
+            assert first.status_code == retry.status_code == 200
+            assert first.json()["id"] == retry.json()["id"]
+            followup_id = first.json()["id"]
+            completed = await client.patch(f"followups/{followup_id}", json={"status": "completed"})
+            assert completed.status_code == 200
+            assert completed.json()["assigned_to"] == admin.id
+            assert completed.json()["due_date"] == first.json()["due_date"]
+            assert (await client.patch(f"followups/{followup_id}", json={"status": "pending"})).status_code == 200
+            for resource in ("users", "hcps", "interactions", "followups"):
+                first_page = (await client.get(resource, params={"page": 1, "limit": 1})).json()
+                second_page = (await client.get(resource, params={"page": 2, "limit": 1})).json()
+                assert first_page["total"] == second_page["total"]
+                assert len(first_page["items"]) == 1
+                if first_page["total"] > 1:
+                    assert first_page["items"][0]["id"] < second_page["items"][0]["id"]
+                else:
+                    assert second_page["items"] == []
+                assert (await client.get(resource, params={"limit": 51})).status_code == 422
+            conflict = await client.post("followups", json={**followup, "notes": "Different"}, headers=key)
+            assert conflict.status_code == 409
+            assert (await client.post("followups", json={**followup, "assigned_to": 2147483647})).status_code == 422
+            events = await client.get("audit")
+            assert any(event["changes"].get("assigned_to") == {"old": None, "new": rep.id}
+                       and event["actor_id"] == admin.id and event["record_id"] == hid
+                       and event["resource"] == "hcps" for event in events.json())
+            assert any(event["changes"].get("notes") == {"changed": True}
+                       and event["source"] == "api" and event["record_id"] == iid
+                       and event["resource"] == "interactions" for event in events.json())
+            assert any(event["changes"].get("status") == {"old": None, "new": "pending"}
+                       and event["resource"] == "followups" for event in events.json())
+            assert any(event["actor_id"] == admin.id and event["resource"] == "interactions"
+                       and event["record_id"] == iid for event in events.json())
+            session_list = (await client.get("users/me/sessions")).json()
+            assert sum(session["is_current"] for session in session_list) == 1
+            rotated = await client.post("auth/refresh", json={"refresh_token": fresh_tokens["refresh_token"]})
+            assert rotated.status_code == 200
+            client.headers["Authorization"] = f"Bearer {rotated.json()['access_token']}"
+            current_session = next(session for session in (await client.get("users/me/sessions")).json()
+                                   if session["is_current"])
+            assert current_session["last_used_at"] is not None
+            upload = await client.put(f"interactions/{iid}/audio", files={
+                "file": ("voice.wav", b"RIFF" + bytes(4) + b"WAVEfmt " + bytes(32), "audio/wav")
+            })
+            assert upload.status_code == 200
+
+            from app.api.v1 import recovery
+            monkeypatch.setattr(recovery.settings, "SMTP_HOST", "mail.test")
+            monkeypatch.setattr(recovery.settings, "MAIL_FROM", "sender@example.org")
+            monkeypatch.setattr(recovery.settings, "PASSWORD_RESET_URL", "https://crm.test/reset")
+            deliver = AsyncMock()
+            from app.workers import tasks
+            monkeypatch.setattr(tasks, "SessionLocal", sessions)
+            monkeypatch.setattr(tasks, "send_mail", deliver)
+            assert await tasks.send_due_reminder()
+            assert not await tasks.send_due_reminder()
+            from app.api.v1 import audio
+            monkeypatch.setattr(audio, "transcribe", AsyncMock(return_value="Synthetic transcript"))
+            monkeypatch.setattr(audio, "summarize_notes", AsyncMock(return_value="Reviewed summary"))
+            wav = {"file": ("visit.wav", b"RIFF" + bytes(4) + b"WAVE" + bytes(16), "audio/wav")}
+            preview = await client.post("interactions/voice-preview", files=wav,
+                                        data={"hcp_id": hid, "consent": "false"})
+            assert preview.status_code == 422
+            preview = await client.post("interactions/voice-preview", files=wav,
+                                        data={"hcp_id": hid, "consent": "true"})
+            assert preview.json()["summary"] == "Reviewed summary"
+            visit = {**data, "notes": preview.json()["summary"], "details": {
+                "materials": ["Visit guide"], "voice_consent": True, "transcript": preview.json()["transcript"],
+                "samples": [{"name":"Demo", "quantity":2}]},
+                "followups":[{"notes":"Send guide","due_date":due_date}]}
+            visit_key = {"Idempotency-Key": str(uuid4())}
+            saved = await client.post("interactions", json=visit, headers=visit_key)
+            assert saved.status_code == 200
+            replay = await client.post("interactions", json=visit, headers=visit_key)
+            assert saved.json()["id"] == replay.json()["id"]
+            assert (await client.get("interactions/catalog/materials?query=guide")).json() == ["Visit guide"]
+            planned = (await client.get("followups")).json()["items"]
+            assert sum(f["interaction_id"] == saved.json()["id"] for f in planned) == 1
+            assert (await client.post("auth/forgot-password", json={"email": email})).status_code == 202
+            assert await tasks.send_reset_email()
+            link = deliver.await_args.args[2].splitlines()[-1]
+            token = parse_qs(urlsplit(link).fragment)["token"][0]
+            reset = {"token": token, "new_password": "Another-password2!"}
+            assert (await client.post("auth/reset-password", json=reset)).status_code == 200
+            assert (await client.post("auth/reset-password", json=reset)).status_code == 400
+            assert (await client.get("users/me")).status_code == 401
+            changed_login = await client.post("auth/login", data={"username": email, "password": reset["new_password"]})
+            assert changed_login.status_code == 200
+            client.headers["Authorization"] = f"Bearer {changed_login.json()['access_token']}"
+            assert (await client.delete(f"users/{admin.id}")).status_code == 403
+            assert (await client.delete(f"users/{rep.id}")).status_code == 409
+            assert (await client.post(f"users/{rep.id}/deactivate")).status_code == 204
+            assert (await client.delete(f"users/{rep.id}")).status_code == 409
+            async with sessions.begin() as db:
+                unused = Users(name="Retired", email=f"{uuid4()}@example.org",
+                               password_hash="unused", is_active=False)
+                db.add(unused)
+            assert (await client.delete(f"users/{unused.id}")).status_code == 204
+            assert (await client.get(f"users/{unused.id}")).status_code == 404
+            assert any(e["action"] == "DELETE" and e["resource"] == "users"
+                       and e["record_id"] == unused.id for e in (await client.get("audit")).json())
+            changed = await client.post("auth/change-password", json={
+                "current_password": reset["new_password"], "new_password": password, "confirm_password": password,
+            })
+            assert changed.status_code == 200
+            assert (await client.get("users/me")).status_code == 401
+    finally:
+        await engine.dispose()

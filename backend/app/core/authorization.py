@@ -26,6 +26,7 @@ class Permission(str, Enum):
     FOLLOWUP_DELETE = "followups:delete"
 
     AUDIT_READ = "audit:read"
+    CHAT_USE = "chat:use"
 
 
 ROLE_PERMISSIONS = MappingProxyType(
@@ -35,6 +36,7 @@ ROLE_PERMISSIONS = MappingProxyType(
                 Permission.USERS_READ,
                 Permission.USERS_MANAGE,
                 Permission.HCP_READ,
+                Permission.CHAT_USE,
                 Permission.HCP_CREATE,
                 Permission.HCP_UPDATE,
                 Permission.HCP_DELETE,
@@ -54,6 +56,7 @@ ROLE_PERMISSIONS = MappingProxyType(
             {
                 Permission.USERS_READ,
                 Permission.HCP_READ,
+                Permission.CHAT_USE,
                 Permission.HCP_CREATE,
                 Permission.HCP_UPDATE,
                 Permission.HCP_DELETE,
@@ -71,6 +74,7 @@ ROLE_PERMISSIONS = MappingProxyType(
         "field_representative": frozenset(
             {
                 Permission.HCP_READ,
+                Permission.CHAT_USE,
                 Permission.HCP_CREATE,
                 Permission.HCP_UPDATE,
                 Permission.HCP_DELETE,
@@ -82,11 +86,7 @@ ROLE_PERMISSIONS = MappingProxyType(
                 Permission.FOLLOWUP_UPDATE,
             }
         ),
-        "compliance_officer": frozenset(
-            {
-                Permission.AUDIT_READ,
-            }
-        ),
+        "compliance_officer": frozenset(),
     }
 )
 
@@ -95,3 +95,8 @@ def has_permission(role: str, permission: Permission) -> bool:
     """Helper utility to check if a given role possesses a specific permission."""
 
     return role in ROLE_PERMISSIONS and permission in ROLE_PERMISSIONS[role]
+
+
+def field_rep_id(user) -> int | None:
+    """Return the user ID for operations scoped to a field representative."""
+    return user.id if user.role == "field_representative" else None

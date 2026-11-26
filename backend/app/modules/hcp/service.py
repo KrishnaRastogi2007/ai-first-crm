@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from app.modules.auth.repository import UserRepository
 from app.modules.hcp.models import HCP
 from app.modules.hcp.repository import HCPRepository
-from app.modules.hcp.schemas import HCPCreate
+from app.modules.hcp.schemas import HCPCreate, HCPPatch
 
 
 class HCPService:
@@ -45,6 +45,7 @@ class HCPService:
         organization: str | None = None,
         email_exact: bool = False,
         organization_exact: bool = False,
+        assigned_to: int | None = None,
     ):
         offset = (page - 1) * limit
 
@@ -58,6 +59,7 @@ class HCPService:
             organization=organization,
             email_exact=email_exact,
             organization_exact=organization_exact,
+            assigned_to=assigned_to,
         )
 
         pages = (total + limit - 1) // limit
@@ -70,16 +72,17 @@ class HCPService:
             "pages": pages,
         }
 
-    async def get_hcp_by_id(self, hcp_id: int):
-        return await self.repository.get_by_id(hcp_id)
+    async def get_hcp_by_id(self, hcp_id: int, assigned_to: int | None = None):
+        return await self.repository.get_by_id(hcp_id, assigned_to=assigned_to)
 
-    async def create_hcp(self, hcp_data: HCPCreate):
+    async def create_hcp(self, hcp_data: HCPCreate, assigned_to: int | None = None):
         hcp = HCP(
             name=hcp_data.name,
             specialty=hcp_data.specialty,
             email=hcp_data.email,
             phone=hcp_data.phone,
             organization=hcp_data.organization,
+            assigned_to=assigned_to,
         )
 
         return await self.repository.create(hcp)
@@ -87,10 +90,10 @@ class HCPService:
     async def update_hcp(
         self,
         hcp_id: int,
-        hcp_data: HCPCreate,
+        hcp_data: HCPCreate | HCPPatch,
         current_user,
     ):
-        hcp = await self.repository.get_by_id(hcp_id)
+        hcp = await self.repository.get_by_id(hcp_id, for_update=True)
 
         if hcp is None:
             return None
@@ -113,17 +116,17 @@ class HCPService:
                 detail="You do not have permission to update HCPs.",
             )
 
-        hcp.name = hcp_data.name
-        hcp.specialty = hcp_data.specialty
-        hcp.email = hcp_data.email
-        hcp.phone = hcp_data.phone
-        hcp.organization = hcp_data.organization
+        fields = hcp_data.model_dump(exclude_unset=True)
+        if not fields or any(fields[key] is None for key in fields.keys() & {"name", "specialty"}):
+            raise HTTPException(422, "Provide an edit and keep name and specialty non-null")
+        for key, value in fields.items():
+            setattr(hcp, key, value)
 
         return await self.repository.update(hcp)
 
     async def delete_hcp(self, hcp_id: int, current_user):
         if current_user.role in {"admin", "sales_manager"}:
-            hcp = await self.repository.get_by_id(hcp_id)
+            hcp = await self.repository.get_by_id(hcp_id, for_update=True)
 
             if hcp is None:
                 return None
@@ -160,7 +163,7 @@ class HCPService:
         hcp_id: int,
         assigned_to: int | None,
     ):
-        hcp = await self.repository.get_by_id(hcp_id)
+        hcp = await self.repository.get_by_id(hcp_id, for_update=True)
 
         if hcp is None:
             return None

@@ -31,6 +31,8 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.core.config import settings
+from app.core.security import ai_write_signature
+from urllib.parse import urlsplit
 
 
 @tool
@@ -66,6 +68,11 @@ async def log_interaction(
         payload["interaction_date"] = interaction_date.isoformat()
 
     url = f"{str(settings.API_BASE_URL).rstrip('/')}/api/v1/interactions"
+    headers = {"Authorization": f"Bearer {access_token}",
+               "X-CRM-Tool": ai_write_signature(access_token, "POST", urlsplit(url).path)}
+    key = config.get("configurable", {}).get("idempotency_key")
+    if key:
+        headers["Idempotency-Key"] = key
 
     try:
         async with httpx.AsyncClient(
@@ -75,7 +82,7 @@ async def log_interaction(
             response = await client.post(
                 url,
                 json=payload,
-                headers={"Authorization": f"Bearer {access_token}"},
+                headers=headers,
             )
 
         if response.status_code in (401, 403):

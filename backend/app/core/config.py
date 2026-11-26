@@ -1,9 +1,10 @@
 # Centralized application configuration.
 
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,12 +17,20 @@ class Settings(BaseSettings):
 
     APP_NAME: str = Field(min_length=1)
     APP_ENV: Literal["development", "testing", "production"]
+    ALLOW_PUBLIC_REGISTRATION: bool | None = None
+    CORS_ALLOWED_ORIGINS: list[str] = []
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 465
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    MAIL_FROM: str = ""
+    PASSWORD_RESET_URL: str = ""
     API_BASE_URL: str = Field(min_length=1)
 
     DATABASE_URL: str = Field(min_length=1)
 
-    GROQ_API_KEY : str | None
-    GROQ_MODEL : str = "llama-3.3-70b-versatile"
+    GROQ_API_KEY: str | None = None
+    GROQ_MODEL: str = ""
     GROQ_TIMEOUT_SECONDS: int = Field(default=30, gt=0)
     GROQ_MAX_RETRIES: int = Field(default=2, ge=0)
 
@@ -37,11 +46,9 @@ class Settings(BaseSettings):
         gt=0,
     )
 
-    INITIAL_ADMIN_NAME: str = Field(min_length=1)
-    INITIAL_ADMIN_EMAIL: str = Field(min_length=3)
-    INITIAL_ADMIN_PASSWORD: str = Field(min_length=12)
+    INITIAL_ADMIN_EMAIL: str = ""
 
-    @field_validator("APP_NAME", "INITIAL_ADMIN_NAME", "INITIAL_ADMIN_EMAIL")
+    @field_validator("APP_NAME")
     @classmethod
     def strip_whitespace(cls, value: str) -> str:
         """Reject values containing only whitespace."""
@@ -55,7 +62,20 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
+        hide_input_in_errors=True,
     )
+
+    @model_validator(mode="after")
+    def validate_crm_url(self):
+        if self.JWT_SECRET_KEY == self.JWT_REFRESH_SECRET_KEY:
+            raise ValueError("Access and refresh token signing keys must be different")
+        url = urlsplit(self.API_BASE_URL)
+        if (url.scheme not in {"http", "https"} or not url.hostname or url.username is not None
+                or url.password is not None or url.query or url.fragment):
+            raise ValueError("API_BASE_URL must be an HTTP(S) service URL")
+        if self.APP_ENV == "production" and url.scheme != "https":
+            raise ValueError("Production API_BASE_URL requires HTTPS")
+        return self
 
 
 settings = Settings()

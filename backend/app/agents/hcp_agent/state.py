@@ -1,16 +1,5 @@
-"""
-Agent ke paas current information kya hai?
+from langgraph.graph import MessagesState
 
-Example:
 
-messages
-user_id
-hcp_id
-interaction_data
-tool_results
-intent
-
-Memory:
-
-State = AI ko kya pata hai
-"""
+class HCPAgentState(MessagesState):
+    """Conversation messages accumulated during one HCP agent invocation."""

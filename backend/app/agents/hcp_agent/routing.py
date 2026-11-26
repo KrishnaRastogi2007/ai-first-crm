@@ -13,11 +13,12 @@ Routing = direction"""
 
 from typing import Literal
 
-from langgraph.graph import END, MessagesState
+from langgraph.graph import END
+from app.agents.hcp_agent.state import HCPAgentState
 
 
 def route_after_model(
-    state: MessagesState,
+    state: HCPAgentState,
 ) -> Literal["tools", "__end__"]:
     """Route to tools when the model requests a tool call."""
 

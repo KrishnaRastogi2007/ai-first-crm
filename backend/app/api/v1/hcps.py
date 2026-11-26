@@ -1,10 +1,11 @@
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.core.authorization import Permission
+from app.core.authorization import Permission, field_rep_id
 from app.core.dependencies import get_hcp_service, require_permission
 from app.modules.hcp.schemas import (
     HCPCreate,
+    HCPPatch,
     HCPResponse,
     PaginatedHCPResponse,
     HCPAssignment,
@@ -39,6 +40,7 @@ async def get_hcps(
         organization=organization,
         email_exact=email_exact,
         organization_exact=organization_exact,
+        assigned_to=field_rep_id(current_user),
     )
 
 
@@ -48,7 +50,7 @@ async def get_hcp(
     service: HCPService = Depends(get_hcp_service),
     current_user=Depends(require_permission(Permission.HCP_READ)),
 ):
-    hcp = await service.get_hcp_by_id(id)
+    hcp = await service.get_hcp_by_id(id, assigned_to=field_rep_id(current_user))
 
     if hcp is None:
         raise HTTPException(
@@ -81,13 +83,23 @@ async def update_hcp(
     return hcp
 
 
+@router.patch("/hcps/{id}", response_model=HCPResponse)
+async def patch_hcp(
+    id: int,
+    hcp_data: HCPPatch,
+    service: HCPService = Depends(get_hcp_service),
+    current_user=Depends(require_permission(Permission.HCP_UPDATE)),
+):
+    return await update_hcp(id, hcp_data, service, current_user)
+
+
 @router.post("/hcps", response_model=HCPResponse)
 async def create_hcp(
     hcp_data: HCPCreate,
     service: HCPService = Depends(get_hcp_service),
     current_user=Depends(require_permission(Permission.HCP_CREATE)),
 ):
-    return await service.create_hcp(hcp_data)
+    return await service.create_hcp(hcp_data, assigned_to=field_rep_id(current_user))
 
 
 @router.delete("/hcps/{id}")

@@ -1,13 +1,29 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from typing import Literal
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+
+FollowUpStatus = Literal["pending", "in_progress", "completed", "cancelled"]
 
 
 class FollowUpCreate(BaseModel):
-    interaction_id: int
-    assigned_to: int
-    due_date: datetime
-    status: str = "pending"
+    interaction_id: int = Field(gt=0)
+    assigned_to: int = Field(gt=0)
+    due_date: AwareDatetime
+    status: FollowUpStatus = "pending"
+    notes: str | None = None
+
+
+class FollowUpPatch(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"examples": [{"status": "completed"}]},
+    )
+    interaction_id: int | None = Field(default=None, gt=0)
+    assigned_to: int | None = Field(default=None, gt=0)
+    due_date: AwareDatetime | None = None
+    status: FollowUpStatus | None = None
     notes: str | None = None
 
 

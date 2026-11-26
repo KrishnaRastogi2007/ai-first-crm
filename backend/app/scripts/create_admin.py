@@ -1,17 +1,27 @@
 import asyncio
-from sqlalchemy import select
+from sqlalchemy import func, select
 from app.core.config import settings
+from pydantic import EmailStr, Field
+from pydantic_settings import BaseSettings
 from app.core.security import hash_password
 from app.db.database import SessionLocal
 from app.modules.auth.models import Users
 
 
+class BootstrapSettings(BaseSettings):
+    model_config = settings.model_config
+    INITIAL_ADMIN_NAME: str = Field(min_length=1)
+    INITIAL_ADMIN_EMAIL: EmailStr
+    INITIAL_ADMIN_PASSWORD: str = Field(min_length=12)
+
+
 async def create_admin():
+    bootstrap = BootstrapSettings()
     async with SessionLocal() as session:
 
         # Check whether an admin already exists
         admin_result = await session.execute(
-            select(Users).where(Users.role == "admin")
+            select(Users).where(Users.role == "admin").limit(1)
         )
 
         existing_admin = admin_result.scalar_one_or_none()
@@ -20,30 +30,24 @@ async def create_admin():
             print("Admin already exists.")
             return
 
-        # Check whether the configured bootstrap user already exists
+        admin_email = bootstrap.INITIAL_ADMIN_EMAIL.lower()
         user_result = await session.execute(
             select(Users).where(
-                Users.email == settings.INITIAL_ADMIN_EMAIL
-            )
+                func.lower(Users.email) == admin_email
+            ).limit(1)
         )
 
         existing_user = user_result.scalar_one_or_none()
 
         if existing_user is not None:
-            existing_user.role = "admin"
-            existing_user.is_active = True
-
-            await session.commit()
-
-            print("Existing bootstrap user restored as admin.")
-            return
+            raise SystemExit("Bootstrap email is already used by another account.")
 
         # Create a new admin if bootstrap user does not exist
         admin = Users(
-            name=settings.INITIAL_ADMIN_NAME,
-            email=settings.INITIAL_ADMIN_EMAIL,
+            name=bootstrap.INITIAL_ADMIN_NAME,
+            email=admin_email,
             password_hash=await hash_password(
-                settings.INITIAL_ADMIN_PASSWORD
+                bootstrap.INITIAL_ADMIN_PASSWORD
             ),
             role="admin",
             is_active=True,

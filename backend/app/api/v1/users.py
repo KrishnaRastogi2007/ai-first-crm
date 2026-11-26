@@ -1,10 +1,89 @@
-from fastapi import APIRouter, Depends, HTTPException,Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.core.authorization import Permission
 from app.core.dependencies import get_current_user, get_user_service, require_permission
-from app.modules.auth.schemas import UserResponse,PaginatedUserResponse,UserRoleUpdate
+from app.modules.auth.schemas import PaginatedUserResponse, UserResponse, UserRoleUpdate, UserSessionResponse
 from app.modules.auth.service import UserService
+from sqlalchemy import text, update
+from datetime import datetime, timezone
+from app.modules.auth.models import UserSession
 
 router = APIRouter()
+
+
+@router.delete("/users/{id}", status_code=204)
+async def delete_user(id: int, service=Depends(get_user_service),
+                      user=Depends(require_permission(Permission.USERS_MANAGE))):
+    repo = service.repository
+    await repo.lock_role_changes()
+    actor = await repo.get_by_id(user.id, fresh=True)
+    if actor is None or not actor.is_active or actor.role != "admin" or id == actor.id:
+        raise HTTPException(403, "You cannot delete this account")
+    target = await repo.get_by_id(id, for_update=True)
+    if target is None:
+        raise HTTPException(404, "User not found")
+    if target.is_active:
+        raise HTTPException(409, "Deactivate the account before deleting it")
+    linked = await repo.db.scalar(text("""
+        SELECT EXISTS(SELECT 1 FROM hcps WHERE assigned_to=:id)
+            OR EXISTS(SELECT 1 FROM interactions WHERE user_id=:id)
+            OR EXISTS(SELECT 1 FROM followups WHERE assigned_to=:id)
+    """), {"id": id})
+    if linked:
+        raise HTTPException(409, "This account has CRM records. Keep it deactivated to preserve its history.")
+    await repo.db.execute(text("""
+        INSERT INTO audit_events(actor_id, resource, record_id, action, source, changes)
+        VALUES (:actor, 'users', :id, 'DELETE', 'api', jsonb_build_object('role',
+                jsonb_build_object('old', CAST(:role AS text), 'new', NULL)))
+    """), {"actor": actor.id, "id": id, "role": target.role})
+    await repo.db.delete(target)
+    await repo.db.commit()
+
+
+@router.post("/users/{id}/deactivate", status_code=204)
+async def deactivate_user(id: int, service=Depends(get_user_service),
+                          user=Depends(require_permission(Permission.USERS_MANAGE))):
+    await set_user_active(id, False, service, user.id)
+
+
+@router.post("/users/{id}/activate", status_code=204)
+async def activate_user(id: int, service=Depends(get_user_service),
+                        user=Depends(require_permission(Permission.USERS_MANAGE))):
+    await set_user_active(id, True, service, user.id)
+
+
+async def set_user_active(user_id: int, active: bool, service: UserService, actor_id: int):
+    repo = service.repository
+    await repo.lock_role_changes()
+    actor = await repo.get_by_id(actor_id, fresh=True)
+    if actor is None or not actor.is_active or actor.role != "admin" or user_id == actor_id:
+        raise HTTPException(403, "You cannot change this account's active status")
+    target = await repo.get_by_id(user_id, for_update=True)
+    if target is None:
+        raise HTTPException(404, "User not found")
+    if target.is_active == active:
+        return
+    target.is_active = active
+    target.token_version += 1
+    if not active:
+        await repo.db.execute(update(UserSession).where(
+            UserSession.user_id == user_id, UserSession.revoked_at.is_(None)
+        ).values(revoked_at=datetime.now(timezone.utc)))
+    await repo.db.commit()
+
+
+@router.get("/users/me/sessions", response_model=list[UserSessionResponse])
+async def list_sessions(request: Request, current_user=Depends(get_current_user),
+                        service=Depends(get_user_service)):
+    return await service.repository.active_devices(current_user.id, request.state.session_family_id)
+
+
+@router.delete("/users/me/sessions/{session_id}", status_code=204)
+async def revoke_device(session_id: int, current_user=Depends(get_current_user),
+                        service=Depends(get_user_service)):
+    family = await service.repository.device_family(current_user.id, session_id)
+    if family is None:
+        raise HTTPException(404, "Session not found")
+    await service.repository.revoke_session_family(current_user.id, family)
 
 
 @router.get("/users", response_model=PaginatedUserResponse)
@@ -49,9 +128,9 @@ async def update_user_role(
         )
 
     try:
-        user = await service.update_user_role(id, role_data.role)
+        user = await service.update_user_role(id, role_data.role, actor_id=current_user.id)
 
-    except ValueError as error:
+    except (ValueError, PermissionError) as error:
         raise HTTPException(
             status_code=403,
             detail=str(error),

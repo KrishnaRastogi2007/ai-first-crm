@@ -1,12 +1,14 @@
-"""
-User:
+from langchain_core.runnables import RunnableConfig
+from langchain_core.tools import tool
 
-"Show me my previous interactions with Dr. Sharma."
+from app.tools.crm_request import crm_request
 
-Tool:
 
-interaction_history
-
-Past interactions retrieve.
-
-"""
+@tool
+async def interaction_history(
+    config: RunnableConfig, hcp_id: int, page: int = 1, limit: int = 20,
+) -> dict:
+    """Retrieve a page of accessible interactions with a specific HCP."""
+    return await crm_request(
+        config, "GET", "interactions", params={"hcp_id": hcp_id, "page": page, "limit": limit},
+    )

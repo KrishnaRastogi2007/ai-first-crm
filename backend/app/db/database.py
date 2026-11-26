@@ -5,6 +5,7 @@ from app.core.config import settings
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
+    hide_parameters=True,
     pool_size=20,  # How Many Connections Can Become Opeaned At An Time.
     max_overflow=30,  # How Many Connections Can Be Allowed After Complete Filling Of Pool Connections.
     pool_timeout=40,  # If Connection Not Found Then How Much Time It Hace To Wait.

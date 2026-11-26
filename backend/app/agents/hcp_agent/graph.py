@@ -1,7 +1,7 @@
-
 """LangGraph workflow for the HCP agent."""
 
-from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.graph import END, START, StateGraph
+from app.agents.hcp_agent.state import HCPAgentState
 from langgraph.prebuilt import ToolNode
 
 from app.agents.hcp_agent.nodes import call_model
@@ -14,7 +14,7 @@ def build_hcp_graph():
 
     tools = get_hcp_tools()
 
-    graph = StateGraph(MessagesState)
+    graph = StateGraph(HCPAgentState)
 
     # Node that calls the Groq model.
     graph.add_node("call_model", call_model)

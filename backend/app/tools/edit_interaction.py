@@ -21,6 +21,8 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.core.config import settings
+from app.core.security import ai_write_signature
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -33,12 +35,14 @@ async def edit_interaction(
     subject: str | None = None,
     notes: str | None = None,
     interaction_date: str | None = None,
+    clear_notes: bool = False,
 ) -> dict[str, Any]:
     """Update an existing interaction.
 
     Use when the user asks to edit a previously recorded meeting,
     call, email, or other interaction. Only change fields supplied
-    by the user; preserve all other existing fields.
+    by the user; preserve all other existing fields. Set clear_notes
+    only when the user explicitly asks to remove the existing notes.
     """
 
     if interaction_id < 1:
@@ -55,9 +59,20 @@ async def edit_interaction(
             "error": "Authentication context is missing. Please log in first.",
         }
 
+    if clear_notes and notes is not None:
+        return {"success": False, "error": "Choose either new notes or clear_notes."}
+    changes = {"interaction_type": interaction_type, "subject": subject,
+               "notes": notes, "interaction_date": interaction_date}
+    payload = {key: value for key, value in changes.items() if value is not None}
+    if clear_notes:
+        payload["notes"] = None
+    if not payload:
+        return {"success": False, "error": "Provide at least one field to edit."}
+
     base_url = str(settings.API_BASE_URL).rstrip("/")
     url = f"{base_url}/api/v1/interactions/{interaction_id}"
-    headers = {"Authorization": f"Bearer {access_token}"}
+    headers = {"Authorization": f"Bearer {access_token}",
+               "X-CRM-Tool": ai_write_signature(access_token, "PATCH", urlsplit(url).path)}
 
     try:
         async with httpx.AsyncClient(
@@ -105,26 +120,8 @@ async def edit_interaction(
                     "error": "The CRM API returned an invalid response.",
                 }
 
-            # Keep existing values unless the user explicitly changes them.
-            payload = {
-                "hcp_id": existing["hcp_id"],
-                "interaction_type": (
-                    interaction_type
-                    if interaction_type is not None
-                    else existing["interaction_type"]
-                ),
-                "subject": (
-                    subject if subject is not None else existing["subject"]
-                ),
-                "notes": notes if notes is not None else existing.get("notes"),
-                "interaction_date": (
-                    interaction_date
-                    if interaction_date is not None
-                    else existing.get("interaction_date")
-                ),
-            }
-
-            response = await client.put(
+            payload["expected_updated_at"] = existing["updated_at"]
+            response = await client.patch(
                 url,
                 json=payload,
                 headers=headers,
@@ -147,6 +144,9 @@ async def edit_interaction(
                 "success": False,
                 "error": "The updated interaction data was rejected by the API.",
             }
+
+        if response.status_code == 409:
+            return {"success": False, "error": "Interaction changed. Read the latest version before editing."}
 
         if response.status_code == 429:
             return {

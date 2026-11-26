@@ -3,6 +3,8 @@ from sqlalchemy import select, func, delete, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.hcp.models import HCP
+from app.modules.interaction.models import Interaction
+from fastapi import HTTPException
 
 
 class HCPRepository:
@@ -38,8 +40,11 @@ class HCPRepository:
         organization: str | None = None,
         email_exact: bool = False,
         organization_exact: bool = False,
+        assigned_to: int | None = None,
     ):
         filters = []
+        if assigned_to is not None:
+            filters.append(HCP.assigned_to == assigned_to)
 
         # Name: case-insensitive partial matching.
         if name and name.strip():
@@ -132,6 +137,7 @@ class HCPRepository:
         return hcp
 
     async def delete(self, hcp: HCP):
+        await self._check_history(hcp.id)
         await self.db.delete(hcp)
         await self.db.commit()
 
@@ -142,6 +148,10 @@ class HCPRepository:
         hcp_id: int,
         user_id: int,
     ) -> bool:
+        hcp = await self.get_by_id(hcp_id, assigned_to=user_id, for_update=True)
+        if hcp is None:
+            return False
+        await self._check_history(hcp_id)
         statement = (
             delete(HCP)
             .where(
@@ -158,10 +168,26 @@ class HCPRepository:
 
         return deleted_id is not None
 
-    async def get_by_id(self, hcp_id: int):
-        result = await self.db.execute(
-            select(HCP).where(HCP.id == hcp_id)
+    async def _check_history(self, hcp_id: int) -> None:
+        history = await self.db.scalar(
+            select(Interaction.id).where(Interaction.hcp_id == hcp_id).limit(1)
         )
+        if history is not None:
+            raise HTTPException(409, "HCP has interaction history and cannot be deleted")
+
+    async def get_by_id(
+        self,
+        hcp_id: int,
+        assigned_to: int | None = None,
+        *,
+        for_update: bool = False,
+    ):
+        query = select(HCP).where(HCP.id == hcp_id)
+        if assigned_to is not None:
+            query = query.where(HCP.assigned_to == assigned_to)
+        if for_update:
+            query = query.with_for_update().execution_options(populate_existing=True)
+        result = await self.db.execute(query)
 
         return result.scalar_one_or_none()
 

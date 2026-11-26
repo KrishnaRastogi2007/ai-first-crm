@@ -1,11 +1,24 @@
-from datetime import datetime, timezone
+from collections import OrderedDict
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi import FastAPI, HTTPException
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
-from app.modules.auth.service import UserService, get_device_name
-from app.modules.auth.schemas import UserRole
+from app.api.middleware import rate_limit
+from app.api.v1.auth import router as auth_router
+from app.core.dependencies import get_current_user, get_user_service
+from app.core.exceptions import register_exception_handlers
+from app.core.security import create_access_token
+from app.db.base import Base
+from app.modules.auth.models import Users, UserSession
+from app.modules.auth.repository import UserRepository
+from app.modules.auth.schemas import UserCreate, UserRole
+from app.modules.auth.service import DUMMY_PASSWORD_HASH, UserService, get_device_name
 
 
 # ----------------------------------------
@@ -56,7 +69,7 @@ async def test_login_user_success(monkeypatch):
 
     repository = SimpleNamespace(
         get_by_email=AsyncMock(return_value=user),
-        create_session=AsyncMock(),
+        create_session=AsyncMock(return_value=True),
     )
 
     service = UserService(repository)
@@ -101,8 +114,10 @@ async def test_login_user_success(monkeypatch):
 
     created_session = repository.create_session.await_args.args[0]
 
+    assert repository.create_session.await_args.kwargs["expected_token_version"] == 0
     assert created_session.user_id == 1
     assert created_session.refresh_token_jti == "test-session-jti"
+    assert created_session.session_family_id == "test-session-jti"
     assert created_session.ip_address == "127.0.0.1"
     assert created_session.device_name == (
         "Unknown Browser on Unknown OS"
@@ -148,7 +163,7 @@ async def test_login_user_wrong_password(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_login_user_when_user_does_not_exist():
+async def test_login_user_when_user_does_not_exist(monkeypatch):
     repository = SimpleNamespace(
         get_by_email=AsyncMock(return_value=None),
         create_session=AsyncMock(),
@@ -156,6 +171,8 @@ async def test_login_user_when_user_does_not_exist():
 
     service = UserService(repository)
 
+    verify_mock = AsyncMock(return_value=True)
+    monkeypatch.setattr("app.modules.auth.service.verify_password", verify_mock)
     result = await service.login_user(
         email="missing@example.com",
         password="any-password",
@@ -166,7 +183,42 @@ async def test_login_user_when_user_does_not_exist():
     repository.get_by_email.assert_awaited_once_with(
         "missing@example.com"
     )
+    verify_mock.assert_awaited_once_with("any-password", DUMMY_PASSWORD_HASH)
     repository.create_session.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_login_endpoint_rate_limit_expires(monkeypatch):
+    now = 100.0
+    monkeypatch.setattr(rate_limit, "monotonic", lambda: now)
+    monkeypatch.setattr(rate_limit, "_login_windows", OrderedDict())
+    monkeypatch.setattr(rate_limit, "LOGIN_ATTEMPTS", 2)
+    login_user = AsyncMock(return_value=None)
+    app = FastAPI()
+    app.include_router(auth_router)
+    register_exception_handlers(app)
+    app.dependency_overrides[get_user_service] = lambda: SimpleNamespace(
+        login_user=login_user,
+    )
+    data = {"username": "test@example.com", "password": "wrong-password"}
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        for _ in range(2):
+            response = await client.post("/auth/login", data=data)
+            assert response.status_code == 401
+            assert response.headers["WWW-Authenticate"] == "Bearer"
+
+        response = await client.post("/auth/login", data=data)
+        assert response.status_code == 429
+        assert response.headers["Retry-After"] == str(rate_limit.LOGIN_WINDOW_SECONDS)
+        assert login_user.await_count == 2
+
+        now += rate_limit.LOGIN_WINDOW_SECONDS
+        response = await client.post("/auth/login", data=data)
+        assert response.status_code == 401
+        assert login_user.await_count == 3
 
 
 @pytest.mark.asyncio
@@ -213,6 +265,7 @@ async def test_refresh_user_session_success(monkeypatch):
     old_session = SimpleNamespace(
         user_id=1,
         refresh_token_jti="old-jti",
+        session_family_id="device-session",
         ip_address="127.0.0.1",
         user_agent="CustomUnknownAgent/1.0",
         device_name="Test Browser on Test OS",
@@ -285,10 +338,12 @@ async def test_refresh_user_session_success(monkeypatch):
 
     assert rotation_args["old_jti"] == "old-jti"
     assert rotation_args["user_id"] == 1
+    assert rotation_args["expected_token_version"] == user.token_version
 
     new_session = rotation_args["new_session"]
 
     assert new_session.refresh_token_jti == "new-jti"
+    assert new_session.session_family_id == old_session.session_family_id
     assert new_session.user_id == 1
     assert new_session.ip_address == "127.0.0.1"
     assert new_session.user_agent == "CustomUnknownAgent/1.0"
@@ -419,6 +474,7 @@ async def test_refresh_user_session_when_rotation_fails(
     old_session = SimpleNamespace(
         user_id=1,
         refresh_token_jti="old-jti",
+        session_family_id="device-session",
         ip_address="127.0.0.1",
         user_agent="TestAgent/1.0",
         device_name="Test Browser on Test OS",
@@ -577,13 +633,14 @@ async def test_logout_user_session_success(monkeypatch):
     session = SimpleNamespace(
         user_id=1,
         refresh_token_jti="logout-jti",
+        session_family_id="device-session",
         expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
         revoked_at=None,
     )
 
     repository = SimpleNamespace(
         get_session_by_jti=AsyncMock(return_value=session),
-        revoke_session=AsyncMock(),
+        revoke_session_family=AsyncMock(return_value=True),
     )
 
     service = UserService(repository)
@@ -605,14 +662,14 @@ async def test_logout_user_session_success(monkeypatch):
     repository.get_session_by_jti.assert_awaited_once_with(
         "logout-jti"
     )
-    repository.revoke_session.assert_awaited_once_with(session)
+    repository.revoke_session_family.assert_awaited_once_with(1, "device-session")
 
 
 @pytest.mark.asyncio
 async def test_logout_user_session_rejects_invalid_token(monkeypatch):
     repository = SimpleNamespace(
         get_session_by_jti=AsyncMock(),
-        revoke_session=AsyncMock(),
+        revoke_session_family=AsyncMock(),
     )
 
     service = UserService(repository)
@@ -629,7 +686,7 @@ async def test_logout_user_session_rejects_invalid_token(monkeypatch):
     assert result is False
 
     repository.get_session_by_jti.assert_not_awaited()
-    repository.revoke_session.assert_not_awaited()
+    repository.revoke_session_family.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -647,7 +704,7 @@ async def test_logout_user_session_rejects_user_id_mismatch(
 
     repository = SimpleNamespace(
         get_session_by_jti=AsyncMock(return_value=session),
-        revoke_session=AsyncMock(),
+        revoke_session_family=AsyncMock(),
     )
 
     service = UserService(repository)
@@ -669,11 +726,11 @@ async def test_logout_user_session_rejects_user_id_mismatch(
     repository.get_session_by_jti.assert_awaited_once_with(
         "mismatch-jti"
     )
-    repository.revoke_session.assert_not_awaited()
+    repository.revoke_session_family.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_logout_user_session_when_already_revoked(
+async def test_logout_user_session_revokes_family_of_rotated_token(
     monkeypatch,
 ):
     from datetime import timedelta
@@ -681,13 +738,14 @@ async def test_logout_user_session_when_already_revoked(
     session = SimpleNamespace(
         user_id=1,
         refresh_token_jti="already-revoked-jti",
+        session_family_id="device-session",
         expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
         revoked_at=datetime.now(timezone.utc),
     )
 
     repository = SimpleNamespace(
         get_session_by_jti=AsyncMock(return_value=session),
-        revoke_session=AsyncMock(),
+        revoke_session_family=AsyncMock(return_value=True),
     )
 
     service = UserService(repository)
@@ -709,7 +767,46 @@ async def test_logout_user_session_when_already_revoked(
     repository.get_session_by_jti.assert_awaited_once_with(
         "already-revoked-jti"
     )
-    repository.revoke_session.assert_not_awaited()
+    repository.revoke_session_family.assert_awaited_once_with(1, "device-session")
+
+
+@pytest.mark.asyncio
+async def test_revocation_rejects_access_from_one_device_only():
+    engine = create_engine("sqlite://")
+    try:
+        Base.metadata.create_all(engine)
+        now = datetime.now(timezone.utc)
+        first_device = "a" * 36
+        second_device = "b" * 36
+        with Session(engine) as db:
+            db.add(Users(id=1, name="User", email="user@example.com", password_hash="unused"))
+            for family_id, refresh_jti, revoked_at in (
+                (first_device, "old-jti", now),
+                (first_device, "new-jti", None),
+                (second_device, "other-device-jti", None),
+            ):
+                db.add(UserSession(
+                    user_id=1, session_family_id=family_id, refresh_token_jti=refresh_jti,
+                    expires_at=now + timedelta(hours=1), revoked_at=revoked_at,
+                ))
+            db.commit()
+            async_db = SimpleNamespace(
+                execute=AsyncMock(side_effect=db.execute),
+                commit=AsyncMock(side_effect=db.commit),
+            )
+            first_token = create_access_token(1, 0, first_device)
+            second_token = create_access_token(1, 0, second_device)
+            assert (await get_current_user(token=first_token, db=async_db)).id == 1
+
+            repository = UserRepository(async_db)
+            assert await repository.revoke_session_family(1, first_device)
+            assert await repository.revoke_session_family(1, first_device)
+            with pytest.raises(HTTPException) as denied:
+                await get_current_user(token=first_token, db=async_db)
+            assert denied.value.status_code == 401
+            assert (await get_current_user(token=second_token, db=async_db)).id == 1
+    finally:
+        engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -766,9 +863,9 @@ async def test_get_user_by_id_returns_user():
 async def test_create_user_success(monkeypatch):
     from types import SimpleNamespace
 
-    user_data = SimpleNamespace(
-        name="Test User",
-        email="test@example.com",
+    user_data = UserCreate(
+        name=" Test User ",
+        email="Test@EXAMPLE.COM",
         password="StrongPassword123!",
         phone="9876543210",
     )
@@ -782,7 +879,7 @@ async def test_create_user_success(monkeypatch):
     )
 
     repository = SimpleNamespace(
-        get_by_email=AsyncMock(return_value=None),
+        email_exists=AsyncMock(return_value=False),
         create=AsyncMock(return_value=created_user),
     )
 
@@ -801,7 +898,7 @@ async def test_create_user_success(monkeypatch):
 
     assert result is created_user
 
-    repository.get_by_email.assert_awaited_once_with(
+    repository.email_exists.assert_awaited_once_with(
         "test@example.com"
     )
     repository.create.assert_awaited_once()
@@ -816,11 +913,6 @@ async def test_create_user_success(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_create_user_rejects_duplicate_email(monkeypatch):
-    existing_user = SimpleNamespace(
-        id=1,
-        email="test@example.com",
-    )
-
     user_data = SimpleNamespace(
         name="Another User",
         email="test@example.com",
@@ -829,7 +921,7 @@ async def test_create_user_rejects_duplicate_email(monkeypatch):
     )
 
     repository = SimpleNamespace(
-        get_by_email=AsyncMock(return_value=existing_user),
+        email_exists=AsyncMock(return_value=True),
         create=AsyncMock(),
     )
 
@@ -848,23 +940,63 @@ async def test_create_user_rejects_duplicate_email(monkeypatch):
 
     assert result is None
 
-    repository.get_by_email.assert_awaited_once_with(
+    repository.email_exists.assert_awaited_once_with(
         "test@example.com"
     )
     hash_password_mock.assert_not_awaited()
     repository.create.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("enabled", "email", "status_code", "service_calls"),
+    [
+        (None, "test@example.com", 403, 0),
+        (True, "Bootstrap@EXAMPLE.COM", 409, 0),
+        (True, "test@example.com", 409, 1),
+    ],
+)
+async def test_registration_policy_and_conflict(
+    monkeypatch, enabled, email, status_code, service_calls
+):
+    monkeypatch.setattr(
+        "app.api.v1.auth.settings",
+        SimpleNamespace(
+            APP_ENV="production",
+            ALLOW_PUBLIC_REGISTRATION=enabled,
+            INITIAL_ADMIN_EMAIL="bootstrap@example.com",
+        ),
+    )
+    create_user = AsyncMock(return_value=None)
+    app = FastAPI()
+    app.include_router(auth_router)
+    app.dependency_overrides[get_user_service] = lambda: SimpleNamespace(
+        create_user=create_user,
+    )
+
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/auth/register",
+            json={"email": email, "name": "Test User", "password": "StrongPass123!"},
+        )
+
+    assert response.status_code == status_code
+    assert create_user.await_count == service_calls
+
 
 # ---------------------------------------------------------
 # Additional UserService tests
 # ---------------------------------------------------------
 
+ACTIVE_ADMIN = SimpleNamespace(id=2, role="admin", is_active=True)
 
 @pytest.mark.asyncio
 async def test_update_user_role_returns_none_when_user_missing():
     repository = SimpleNamespace(
-        get_by_id=AsyncMock(return_value=None),
+        get_by_id=AsyncMock(side_effect=[ACTIVE_ADMIN, None]),
+        lock_role_changes=AsyncMock(),
         count_active_admins=AsyncMock(),
         db=SimpleNamespace(
             commit=AsyncMock(),
@@ -876,10 +1008,12 @@ async def test_update_user_role_returns_none_when_user_missing():
     result = await service.update_user_role(
         user_id=999,
         role=UserRole.FIELD_REPRESENTATIVE,
+        actor_id=ACTIVE_ADMIN.id,
     )
 
     assert result is None
-    repository.get_by_id.assert_awaited_once_with(999)
+    repository.lock_role_changes.assert_awaited_once()
+    assert repository.get_by_id.await_args.args == (999,)
     repository.count_active_admins.assert_not_awaited()
     repository.db.commit.assert_not_awaited()
 
@@ -889,9 +1023,11 @@ async def test_update_user_role_updates_role_and_commits():
     user = SimpleNamespace(
         id=1,
         role="field_representative",
+        is_active=True,
     )
     repository = SimpleNamespace(
-        get_by_id=AsyncMock(return_value=user),
+        get_by_id=AsyncMock(side_effect=[ACTIVE_ADMIN, user]),
+        lock_role_changes=AsyncMock(),
         count_active_admins=AsyncMock(),
         db=SimpleNamespace(
             commit=AsyncMock(),
@@ -903,6 +1039,7 @@ async def test_update_user_role_updates_role_and_commits():
     result = await service.update_user_role(
         user_id=1,
         role=UserRole.SALES_MANAGER,
+        actor_id=ACTIVE_ADMIN.id,
     )
 
     assert result is user
@@ -917,9 +1054,11 @@ async def test_update_user_role_protects_last_active_admin():
     admin = SimpleNamespace(
         id=1,
         role="admin",
+        is_active=True,
     )
     repository = SimpleNamespace(
-        get_by_id=AsyncMock(return_value=admin),
+        get_by_id=AsyncMock(side_effect=[ACTIVE_ADMIN, admin]),
+        lock_role_changes=AsyncMock(),
         count_active_admins=AsyncMock(return_value=1),
         db=SimpleNamespace(
             commit=AsyncMock(),
@@ -935,6 +1074,7 @@ async def test_update_user_role_protects_last_active_admin():
         await service.update_user_role(
             user_id=1,
             role=UserRole.FIELD_REPRESENTATIVE,
+            actor_id=ACTIVE_ADMIN.id,
         )
 
     assert admin.role == "admin"
@@ -947,9 +1087,11 @@ async def test_update_user_role_allows_removing_admin_when_another_exists():
     admin = SimpleNamespace(
         id=1,
         role="admin",
+        is_active=True,
     )
     repository = SimpleNamespace(
-        get_by_id=AsyncMock(return_value=admin),
+        get_by_id=AsyncMock(side_effect=[ACTIVE_ADMIN, admin]),
+        lock_role_changes=AsyncMock(),
         count_active_admins=AsyncMock(return_value=2),
         db=SimpleNamespace(
             commit=AsyncMock(),
@@ -961,6 +1103,7 @@ async def test_update_user_role_allows_removing_admin_when_another_exists():
     result = await service.update_user_role(
         user_id=1,
         role=UserRole.FIELD_REPRESENTATIVE,
+        actor_id=ACTIVE_ADMIN.id,
     )
 
     assert result is admin
@@ -1051,15 +1194,17 @@ async def test_change_password_rejects_wrong_current_password(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("updated", [True, False])
 async def test_change_password_hashes_new_password_and_revokes_sessions(
     monkeypatch,
+    updated,
 ):
     user = SimpleNamespace(
         id=1,
         password_hash="old-hash",
     )
     repository = SimpleNamespace(
-        update_password_and_revoke_sessions=AsyncMock(),
+        update_password_and_revoke_sessions=AsyncMock(return_value=updated),
     )
     service = UserService(repository)
 
@@ -1081,7 +1226,7 @@ async def test_change_password_hashes_new_password_and_revokes_sessions(
         new_password="NewStrongPassword123!",
     )
 
-    assert result is True
+    assert result is updated
     hash_mock.assert_awaited_once_with(
         "NewStrongPassword123!",
     )

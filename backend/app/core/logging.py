@@ -31,6 +31,10 @@ class JSONFormatter(logging.Formatter):
         if record.exc_info:
             log_data["exception"] = self.formatException(record.exc_info)
 
+        for field in ("http_method", "http_route", "http_status", "duration_ms"):
+            if hasattr(record, field):
+                log_data[field] = getattr(record, field)
+
         return json.dumps(log_data, ensure_ascii=False)
 
 

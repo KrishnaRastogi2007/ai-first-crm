@@ -31,6 +31,24 @@ config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
 target_metadata = Base.metadata
 
 
+# Explicit SQL migrations own these objects used by raw SQL repositories.
+def include_object(obj, name, type_, reflected, compare_to):
+    if reflected and compare_to is None:
+        if type_ == "table" and name in {
+            "reset_mail_jobs", "interaction_audio", "password_resets", "chat_turns",
+            "request_limits", "audit_events",
+        }:
+            return False
+        if type_ == "column" and (obj.table.name, name) in {
+            ("followups", "reminder_retry_at"), ("followups", "reminder_sent_at"),
+            ("interactions", "summary_available_at"),
+        }:
+            return False
+        if type_ == "index" and name in {"uq_users_email_lower", "ix_interactions_pending_summary"}:
+            return False
+    return True
+
+
 def run_migrations_offline() -> None:
 
     url = config.get_main_option("sqlalchemy.url")
@@ -49,7 +67,7 @@ def run_migrations_offline() -> None:
 def do_run_migrations(connection: Connection) -> None:
 
     context.configure(
-        connection=connection, target_metadata=target_metadata, compare_type=True
+        connection=connection, target_metadata=target_metadata, compare_type=True, include_object=include_object
     )
 
     with context.begin_transaction():

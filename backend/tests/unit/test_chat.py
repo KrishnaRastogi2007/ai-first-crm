@@ -30,7 +30,7 @@ def client(app):
 def test_chat_invokes_graph_with_message_and_token(client):
     graph_result = {
         "messages": [
-            SimpleNamespace(content="Found Dr. Sharma.")
+            SimpleNamespace(content=[{"type": "text", "text": "Found Dr. Sharma."}])
         ]
     }
 
@@ -52,6 +52,7 @@ def test_chat_invokes_graph_with_message_and_token(client):
     args, kwargs = mock_invoke.await_args
 
     assert args[0]["messages"][0].content == "Find Dr. Sharma"
+    assert kwargs["config"]["recursion_limit"] == 12
     assert kwargs["config"]["configurable"]["access_token"] == (
         "test-access-token"
     )

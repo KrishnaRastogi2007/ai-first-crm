@@ -9,6 +9,8 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse
 
+from app.api.middleware.request_timing import RESPONSE_TIME_HEADER, elapsed_ms
+
 logger = logging.getLogger(__name__)
 
 
@@ -23,6 +25,7 @@ def create_error_response(
     message: str,
     request_id: str,
     details: Any = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     """Create a consistent JSON error response."""
 
@@ -38,7 +41,7 @@ def create_error_response(
     return JSONResponse(
         status_code=status_code,
         content={"error": error},
-        headers={"X-Request-ID": request_id},
+        headers={**(headers or {}), "X-Request-ID": request_id},
     )
 
 
@@ -66,6 +69,7 @@ async def http_exception_handler(
         message=message,
         request_id=get_request_id(request),
         details=jsonable_encoder(details) if details is not None else None,
+        headers=dict(exc.headers) if exc.headers else None,
     )
 
 async def validation_exception_handler(
@@ -103,12 +107,16 @@ async def unhandled_exception_handler(
         exc_info=(type(exc), exc, exc.__traceback__),
     )
 
-    return create_error_response(
+    response = create_error_response(
         status_code=500,
         code="INTERNAL_SERVER_ERROR",
         message="An unexpected error occurred",
         request_id=get_request_id(request),
     )
+    started_at = getattr(request.state, "request_started_at", None)
+    if started_at is not None:
+        response.headers[RESPONSE_TIME_HEADER] = f"{elapsed_ms(started_at):.3f}"
+    return response
 
 
 def register_exception_handlers(app: FastAPI) -> None:
