@@ -50,7 +50,7 @@ async def search_hcp(
 
     # 1. Get the authenticated user's access token.
     configurable = config.get("configurable", {})
-    access_token = configurable.get("access_token")
+    access_token = configurable.get("__crm_access_token")
 
     if not isinstance(access_token, str) or not access_token.strip():
         return {

@@ -21,8 +21,6 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.core.config import settings
-from app.core.security import ai_write_signature
-from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +49,7 @@ async def edit_interaction(
             "error": "Interaction ID must be a positive integer.",
         }
 
-    access_token = config.get("configurable", {}).get("access_token")
+    access_token = config.get("configurable", {}).get("__crm_access_token")
 
     if not access_token:
         return {
@@ -71,8 +69,7 @@ async def edit_interaction(
 
     base_url = str(settings.API_BASE_URL).rstrip("/")
     url = f"{base_url}/api/v1/interactions/{interaction_id}"
-    headers = {"Authorization": f"Bearer {access_token}",
-               "X-CRM-Tool": ai_write_signature(access_token, "PATCH", urlsplit(url).path)}
+    headers = {"Authorization": f"Bearer {access_token}"}
 
     try:
         async with httpx.AsyncClient(

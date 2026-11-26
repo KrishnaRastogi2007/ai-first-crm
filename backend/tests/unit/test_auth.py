@@ -1331,3 +1331,53 @@ async def test_refresh_user_session_raises_when_new_token_cannot_be_decoded(
         await service.refresh_user_session("old-refresh-token")
 
     repository.rotate_session.assert_not_awaited()
+@pytest.mark.parametrize("origins", [[], ["*"], ["http://crm.example.org"],
+                                    ["https://crm.example.org/path"]])
+def test_production_requires_explicit_https_cors_origins(origins):
+    from app.core.config import Settings
+    with pytest.raises(ValueError, match="CORS"):
+        Settings(_env_file=None, APP_ENV="production", APP_NAME="CRM",
+                 API_BASE_URL="https://api.example.org", DATABASE_URL="postgresql+asyncpg://localhost/crm",
+                 JWT_SECRET_KEY="a" * 32, JWT_REFRESH_SECRET_KEY="b" * 32,
+                 CORS_ALLOWED_ORIGINS=origins)
+    assert Settings(_env_file=None, APP_ENV="production", APP_NAME="CRM",
+                    API_BASE_URL="https://api.example.org", DATABASE_URL="postgresql+asyncpg://localhost/crm",
+                    JWT_SECRET_KEY="a" * 32, JWT_REFRESH_SECRET_KEY="b" * 32,
+                    CORS_ALLOWED_ORIGINS=["https://crm.example.org"]).APP_ENV == "production"
+
+
+@pytest.mark.parametrize("password,accepted", [("Short123!", False), ("LongEnough123!", True)])
+def test_password_length_policy_applies_to_all_flows(password, accepted):
+    from app.modules.auth.schemas import ChangePasswordRequest, ResetPassword, UserCreate
+    candidates = [
+        (UserCreate, {"name": "Test User", "email": "test@example.org", "password": password}),
+        (ChangePasswordRequest, {"current_password": "previous", "new_password": password,
+                                 "confirm_password": password}),
+        (ResetPassword, {"token": "t" * 43, "new_password": password}),
+    ]
+    for schema, data in candidates:
+        if accepted:
+            assert schema.model_validate(data)
+        else:
+            with pytest.raises(ValueError, match="12"):
+                schema.model_validate(data)
+
+
+def test_jwt_decoders_enforce_expiry_claims_and_token_type():
+    import jwt
+    from app.core.security import create_refresh_token, decode_access_token, decode_refresh_token, settings
+    from uuid import uuid4
+
+    access = create_access_token(1, 0, str(uuid4()))
+    refresh = create_refresh_token(1)
+    assert decode_access_token(refresh) is None
+    assert decode_refresh_token(access) is None
+    for token, decoder, key in (
+        (access, decode_access_token, settings.JWT_SECRET_KEY),
+        (refresh, decode_refresh_token, settings.JWT_REFRESH_SECRET_KEY),
+    ):
+        claims = decoder(token)
+        assert claims is not None and claims["sub"] == "1"
+        assert decoder(jwt.encode({**claims, "exp": 1}, key, algorithm="HS256")) is None
+        claims.pop("jti")
+        assert decoder(jwt.encode(claims, key, algorithm="HS256")) is None

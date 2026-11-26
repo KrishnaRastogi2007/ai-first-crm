@@ -13,15 +13,17 @@ from app.modules.interaction.service import InteractionService
 
 router = APIRouter(prefix="/interactions")
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
+MAX_TRANSCRIPT_LENGTH = 64000
 
 
 async def _read_upload(file: UploadFile) -> tuple[bytes, str]:
     content = await file.read(MAX_AUDIO_BYTES + 1)
     if len(content) > MAX_AUDIO_BYTES:
         raise HTTPException(413, "Maximum recording size is 5 MiB")
-    if content[:4] == b"RIFF" and content[8:12] == b"WAVE":
+    declared = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if declared in {"audio/wav", "audio/x-wav", "audio/wave", "application/octet-stream"} and content[:4] == b"RIFF" and content[8:12] == b"WAVE":
         return content, "audio/wav"
-    if content.startswith(b"OggS"):
+    if declared in {"audio/ogg", "application/ogg", "application/octet-stream"} and content.startswith(b"OggS"):
         return content, "audio/ogg"
     raise HTTPException(415, "Upload a WAV or Ogg recording")
 
@@ -40,12 +42,20 @@ async def voice_preview(
     content, mime = await _read_upload(file)
     try:
         transcript = await transcribe(content, mime)
-        summary = await summarize_notes("Field interaction", transcript)
     except LLMConfigurationError:
         raise HTTPException(503, "Voice preview is unavailable") from None
-    except (TranscriptionError, LLMProviderError):
-        raise HTTPException(502, "Voice preview provider unavailable") from None
-    return {"transcript": transcript, "summary": summary}
+    except TranscriptionError:
+        raise HTTPException(502, "Could not transcribe the recording") from None
+    transcript = transcript.strip()
+    if not transcript:
+        raise HTTPException(422, "No speech was detected. Try recording again.")
+    if len(transcript) > MAX_TRANSCRIPT_LENGTH:
+        raise HTTPException(422, "Transcript is too long. Try a shorter recording.")
+    try:
+        summary = await summarize_notes("Field interaction", transcript)
+    except (LLMConfigurationError, LLMProviderError):
+        return {"transcript": transcript, "summary": transcript, "summary_generated": False}
+    return {"transcript": transcript, "summary": summary, "summary_generated": True}
 
 
 class SuggestionRequest(BaseModel):
@@ -98,4 +108,6 @@ async def transcribe_audio(
         raise HTTPException(503, "Transcription is unavailable") from None
     except TranscriptionError:
         raise HTTPException(502, "Transcription provider unavailable") from None
-    return {"text": transcript}
+    if not transcript.strip():
+        raise HTTPException(422, "No speech was detected. Try recording again.")
+    return {"text": transcript.strip()}

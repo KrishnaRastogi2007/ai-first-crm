@@ -1,6 +1,7 @@
 """Tests for request ID middleware."""
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from app.api.middleware.request_id import RequestIDMiddleware
@@ -43,3 +44,16 @@ def test_each_request_gets_a_unique_request_id() -> None:
     second_request_id = second_response.headers["X-Request-ID"]
 
     assert first_request_id != second_request_id
+
+
+def test_api_responses_override_cacheable_headers():
+    app = FastAPI()
+    app.add_middleware(RequestIDMiddleware)
+
+    @app.get("/api/v1/test")
+    def route():
+        return JSONResponse({"ok": True}, headers={"Cache-Control": "public, max-age=60"})
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/test")
+    assert response.headers.get_list("cache-control") == ["no-store"]

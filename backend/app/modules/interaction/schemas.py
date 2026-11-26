@@ -45,7 +45,7 @@ class InteractionCreate(BaseModel):
     hcp_id: int = Field(gt=0)
     interaction_type: InteractionType
     subject: str = Field(min_length=1, max_length=500)
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=64000)
     interaction_date: AwareDatetime | None = None
     details: InteractionDetails | None = None
     followups: list[PlannedAction] = Field(default_factory=list, max_length=20)
@@ -72,7 +72,7 @@ class InteractionPatch(BaseModel):
     expected_updated_at: AwareDatetime
     subject: str | None = Field(default=None, min_length=1, max_length=500)
     interaction_type: InteractionType | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=64000)
     interaction_date: AwareDatetime | None = None
 
 class PaginatedInteractionResponse(BaseModel):

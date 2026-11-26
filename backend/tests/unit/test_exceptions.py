@@ -32,6 +32,7 @@ def test_unhandled_exception_returns_safe_json() -> None:
         response = client.get("/test-error")
 
     assert response.status_code == 500
+    assert response.headers["Cache-Control"] == "no-store"
     assert response.headers["X-Request-ID"]
     assert response.json() == {
         "error": {

@@ -21,7 +21,9 @@ async def forgot_password(data: ForgotPassword, request: Request,
 
 
 @router.post("/reset-password")
-async def reset_password(data: ResetPassword, service=Depends(get_user_service)):
+async def reset_password(data: ResetPassword, request: Request, service=Depends(get_user_service)):
+    if settings.APP_ENV == "production":
+        await shared_limit(request, "password-reset", 5)
     if await service.reset_password(data.token, data.new_password):
         return {"message": "Password reset successfully"}
     raise HTTPException(400, "Reset link is invalid or expired")

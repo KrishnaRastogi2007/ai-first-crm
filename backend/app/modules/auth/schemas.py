@@ -37,7 +37,7 @@ def validate_password_rules(password: str) -> str:
 class UserCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    password: str = Field(min_length=8, max_length=80)
+    password: str = Field(min_length=12, max_length=80)
     phone: str | None = Field(default=None, max_length=20)
 
     @field_validator("name", mode="before")
@@ -108,7 +108,7 @@ class UserSessionResponse(BaseModel):
 
 class ChangePasswordRequest(BaseModel):
     current_password:str =Field(min_length=1)
-    new_password :str = Field(min_length=8,max_length=80)
+    new_password :str = Field(min_length=12,max_length=80)
     confirm_password:str =Field(min_length=1)
 
     @field_validator("new_password")
@@ -137,5 +137,5 @@ class ForgotPassword(BaseModel):
 
 class ResetPassword(BaseModel):
     token: str = Field(min_length=40, max_length=128)
-    new_password: str = Field(min_length=8, max_length=80)
+    new_password: str = Field(min_length=12, max_length=80)
     validate_password = field_validator("new_password")(validate_password_rules)

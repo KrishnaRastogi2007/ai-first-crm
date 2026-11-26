@@ -12,7 +12,7 @@ class FollowUpCreate(BaseModel):
     assigned_to: int = Field(gt=0)
     due_date: AwareDatetime
     status: FollowUpStatus = "pending"
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=12000)
 
 
 class FollowUpPatch(BaseModel):
@@ -24,7 +24,7 @@ class FollowUpPatch(BaseModel):
     assigned_to: int | None = Field(default=None, gt=0)
     due_date: AwareDatetime | None = None
     status: FollowUpStatus | None = None
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=12000)
 
 
 class FollowUpResponse(BaseModel):

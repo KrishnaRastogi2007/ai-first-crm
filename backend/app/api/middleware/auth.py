@@ -3,9 +3,8 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
-import hmac
 from fastapi import Request
-from app.core.security import ai_write_signature, decode_access_token
+from app.core.security import decode_access_token
 from app.db.database import get_db
 from app.modules.auth.repository import UserRepository
 
@@ -91,12 +90,6 @@ async def get_current_user(
         request.state.session_family_id = payload["sid"]
 
     if isinstance(db, AsyncSession) and db.get_bind().dialect.name == "postgresql":
-        source = "api"
-        if request is not None:
-            signature = request.headers.get("X-CRM-Tool", "")
-            expected = ai_write_signature(token, request.method, request.url.path)
-            if hmac.compare_digest(signature.encode(), expected.encode()):
-                source = "ai"
         await db.execute(text("SELECT set_config('crm.actor_id', :actor, true), set_config('crm.source', :source, true)"),
-                         {"actor": str(user.id), "source": source})
+                         {"actor": str(user.id), "source": "api"})
     return user

@@ -9,7 +9,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.health.router import router as health_router
 
-setup_logging()
+setup_logging(development=settings.APP_ENV == "development")
 
 app = FastAPI(
     title=settings.APP_NAME,

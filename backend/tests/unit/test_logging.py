@@ -124,3 +124,24 @@ def test_setup_logging_configures_root_logger() -> None:
         root_logger.handlers.clear()
         root_logger.handlers.extend(original_handlers)
         root_logger.setLevel(original_level)
+def test_uvicorn_error_filter_removes_exception_details():
+    from app.core.logging import UvicornErrorFilter
+    record = logging.LogRecord("uvicorn.error", logging.ERROR, __file__, 1, "ASGI error", (),
+                               (RuntimeError, RuntimeError("sensitive payload"), None))
+    assert UvicornErrorFilter().filter(record)
+    assert record.exc_info is None
+    assert record.getMessage() == "ASGI server exception (RuntimeError)"
+def test_terminal_request_log_is_readable():
+    from app.core.logging import TerminalFormatter
+
+    record = logging.LogRecord("test", logging.INFO, __file__, 1, "request", (), None)
+    record.http_method = "POST"
+    record.http_route = "/api/v1/auth/login"
+    record.http_status = 401
+    record.duration_ms = 42.8
+    record.request_id = "test-id"
+    line = TerminalFormatter(use_color=True).format(record)
+    assert "POST" in line and "/api/v1/auth/login" in line
+    assert "\x1b[33m401 Unauthorized\x1b[0m" in line
+    assert "42.8 ms  id=test-id" in line
+    assert "\x1b" not in TerminalFormatter().format(record)

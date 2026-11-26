@@ -1,5 +1,3 @@
-import hmac
-
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -114,8 +112,6 @@ def decode_access_token(token: str) -> dict | None:
 
     except jwt.InvalidTokenError:
         return None
-
-
 # Create refresh token
 def create_refresh_token(user_id: int) -> str:
     now = datetime.now(timezone.utc)
@@ -159,8 +155,3 @@ def decode_refresh_token(token: str) -> dict | None:
 
     except jwt.InvalidTokenError:
         return None
-
-
-def ai_write_signature(token: str, method: str, path: str) -> str:
-    message = f"crm-ai-write\n{method}\n{path}\n{token}".encode()
-    return hmac.digest(settings.JWT_SECRET_KEY.encode(), message, "sha256").hex()

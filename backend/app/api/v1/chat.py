@@ -65,7 +65,7 @@ async def chat(
                 config={
                     "recursion_limit": 12,
                     "configurable": {
-                        "access_token": access_token,
+                        "__crm_access_token": access_token,
                         "idempotency_key": idempotency_key,
                     },
                 },

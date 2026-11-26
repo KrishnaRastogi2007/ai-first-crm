@@ -10,6 +10,9 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
     [active, recording] = useState(false),
     [words, text] = useState("");
   const recorder = useRef(null);
+  const mounted = useRef(false);
+  const microphoneRequest = useRef(false);
+  const stopTimer = useRef(null);
   useEffect(() => {
     if (!file) {
       preview("");
@@ -19,22 +22,40 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
     preview(u);
     return () => URL.revokeObjectURL(u);
   }, [file]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(stopTimer.current);
       if (recorder.current) {
         recorder.current.onstop = null;
         recorder.current.stream.getTracks().forEach((t) => t.stop());
       }
-    },
-    [],
-  );
+    };
+  }, []);
   async function mic() {
     try {
       if (active) {
-        recorder.current.stop();
+        if (recorder.current.state === "recording") recorder.current.stop();
         return;
       }
+      if (microphoneRequest.current) return;
+      if (
+        !navigator.mediaDevices?.getUserMedia ||
+        typeof MediaRecorder === "undefined"
+      ) {
+        info(
+          "Microphone recording requires a supported browser on localhost or HTTPS. You can choose an audio file.",
+        );
+        return;
+      }
+      microphoneRequest.current = true;
+      info("");
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mounted.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       let r;
       try {
         r = new MediaRecorder(stream);
@@ -46,13 +67,13 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
       recorder.current = r;
       r.ondataavailable = (e) => chunks.push(e.data);
       r.onstop = async () => {
+        clearTimeout(stopTimer.current);
         stream.getTracks().forEach((t) => t.stop());
-        recording(false);
         let ctx;
         try {
           ctx = new AudioContext({ sampleRate: 16000 });
           const data = await ctx.decodeAudioData(
-            await new Blob(chunks).arrayBuffer(),
+            await new Blob(chunks, { type: r.mimeType }).arrayBuffer(),
           );
           const samples = data.getChannelData(0);
           if (samples.length * 2 + 44 > MAX)
@@ -77,17 +98,30 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
           samples.forEach((n, i) =>
             v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, n)) * 32767, true),
           );
-          set(new File([b], "recording.wav", { type: "audio/wav" }));
+          if (mounted.current)
+            set(new File([b], "recording.wav", { type: "audio/wav" }));
         } catch (e) {
           info(e.message);
         } finally {
+          if (mounted.current) recording(false);
           await ctx?.close();
         }
       };
-      r.start();
+      try {
+        r.start();
+      } catch (error) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw error;
+      }
+      set(null);
       recording(true);
+      stopTimer.current = setTimeout(() => {
+        if (r.state === "recording") r.stop();
+      }, 150000);
     } catch (e) {
       info(e.message);
+    } finally {
+      microphoneRequest.current = false;
     }
   }
   async function run(fn) {
@@ -105,11 +139,13 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
   return (
     <section>
       <h3>Voice notes</h3>
+      {onPreview && !hcpId && <p>Select an HCP to record or upload audio.</p>}
       {onPreview && (
         <label>
           <input
             type="checkbox"
             checked={consent}
+            disabled={busy || active}
             onChange={(e) => setConsent(e.target.checked)}
           />
           Consent obtained to record and send audio for transcription and
@@ -120,10 +156,15 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
         aria-label="Choose audio"
         type="file"
         accept=".ogg,.wav"
+        disabled={active || busy || (onPreview && !hcpId)}
         onChange={(e) => set(e.target.files[0])}
       />
       <div className="actions">
-        <button disabled={onPreview && !consent && !active} onClick={mic}>
+        <button
+          type="button"
+          disabled={busy || (onPreview && (!hcpId || !consent) && !active)}
+          onClick={mic}
+        >
           {active ? "Stop recording" : "Record audio"}
         </button>
         {onPreview && (
@@ -141,8 +182,13 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
                   method: "POST",
                   body,
                 });
-                onPreview(draft);
-                info("Review the transcript and summary before saving.");
+                if (!mounted.current) return;
+                onPreview(draft, file);
+                info(
+                  draft.summary_generated === false
+                    ? "Summary unavailable. Review the transcript and save it as notes."
+                    : "Review the transcript and summary before saving.",
+                );
               })
             }
           >

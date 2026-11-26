@@ -57,6 +57,81 @@ const singular = {
   interactions: "interaction",
   followups: "follow-up",
 };
+
+function InteractionDetails({ record, canEdit, busy, onSummarize }) {
+  const details = record.details ?? {};
+  const canSummarize = [record.notes, details.topics, details.outcomes].some(
+    value => value?.trim(),
+  );
+  const groups = [
+    ["Attendees", details.attendees],
+    ["Materials shared", details.materials],
+    [
+      "Samples distributed",
+      details.samples?.map((sample) => sample.name + " × " + sample.quantity),
+    ],
+  ];
+  return (
+    <div>
+      <h3>{record.subject}</h3>
+      <p>
+        {label(record.interaction_type)} ·{" "}
+        {show("interaction_date", record.interaction_date)} · HCP #
+        {record.hcp_id}
+      </p>
+      {details.sentiment && <p>Observed sentiment: {details.sentiment}</p>}
+      <h3>Notes</h3>
+      <p>{record.notes || "No notes recorded."}</p>
+      {record.interaction_type.toLowerCase() === "meeting" && (
+        <section>
+          <h3>Meeting summary</h3>
+          <p>
+            {record.meeting_summary ||
+              (canSummarize
+                ? "A summary has not been generated yet."
+                : "Add notes, topics or outcomes to generate a summary.")}
+          </p>
+          {!record.meeting_summary && canSummarize && canEdit && (
+            <button disabled={busy} onClick={onSummarize}>
+              {busy ? "Generating…" : "Generate summary"}
+            </button>
+          )}
+        </section>
+      )}
+      {[
+        ["Topics discussed", details.topics],
+        ["Outcomes", details.outcomes],
+      ].map(
+        ([title, value]) =>
+          value && (
+            <section key={title}>
+              <h3>{title}</h3>
+              <p>{value}</p>
+            </section>
+          ),
+      )}
+      {groups.map(
+        ([title, values]) =>
+          values?.length > 0 && (
+            <section key={title}>
+              <h3>{title}</h3>
+              <ul>
+                {values.map((value, index) => (
+                  <li key={index}>{value}</li>
+                ))}
+              </ul>
+            </section>
+          ),
+      )}
+      {details.transcript && (
+        <details>
+          <summary>Voice transcript</summary>
+          <p>{details.transcript}</p>
+        </details>
+      )}
+    </div>
+  );
+}
 export default function Workspace({ page, title, user }) {
   const [index, turn] = useState(1),
     [search, filter] = useState(""),
@@ -186,15 +261,38 @@ export default function Workspace({ page, title, user }) {
           </h3>
           {["hcps", "interactions"].includes(page) && (
             <div className="search">
-              <select aria-label="Search by" value={searchBy} onChange={e => {
-                setSearchBy(e.target.value); filter(""); setExact(false); turn(1);
-              }}>
-                {(page === "hcps" ? ["keyword", "name", "specialty", "email", "organization"] : ["subject", "hcp_id"])
-                  .map(k => <option key={k} value={k}>{label(k)}</option>)}
+              <select
+                aria-label="Search by"
+                value={searchBy}
+                onChange={(e) => {
+                  setSearchBy(e.target.value);
+                  filter("");
+                  setExact(false);
+                  turn(1);
+                }}
+              >
+                {(page === "hcps"
+                  ? ["keyword", "name", "specialty", "email", "organization"]
+                  : ["subject", "hcp_id"]
+                ).map((k) => (
+                  <option key={k} value={k}>
+                    {label(k)}
+                  </option>
+                ))}
               </select>
-              {["email", "organization"].includes(searchBy) && <label>
-                <input type="checkbox" checked={exact} onChange={e=>{setExact(e.target.checked);turn(1)}}/>Exact match
-              </label>}
+              {["email", "organization"].includes(searchBy) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={exact}
+                    onChange={(e) => {
+                      setExact(e.target.checked);
+                      turn(1);
+                    }}
+                  />
+                  Exact match
+                </label>
+              )}
               <Search size={16} />
               <input
                 type={searchBy === "hcp_id" ? "number" : "search"}
@@ -233,11 +331,15 @@ export default function Workspace({ page, title, user }) {
                         setBusy(true);
                         fail("");
                         try {
-                          select(page === "audit" ? r : await api(page + "/" + r.id));
+                          select(
+                            page === "audit" ? r : await api(page + "/" + r.id),
+                          );
                           edit("view");
                         } catch (e) {
                           fail(e.message);
-                        } finally { setBusy(false); }
+                        } finally {
+                          setBusy(false);
+                        }
                       }}
                     >
                       <ArrowUpRight size={16} />
@@ -318,14 +420,43 @@ export default function Workspace({ page, title, user }) {
             />
           ) : mode === "view" ? (
             <>
-              <dl>
-                {Object.entries(record).map(([k, v]) => (
-                  <React.Fragment key={k}>
-                    <dt>{label(k)}</dt>
-                    <dd>{show(k, v)}</dd>
-                  </React.Fragment>
-                ))}
-              </dl>
+              {page === "interactions" ? (
+                <InteractionDetails
+                  record={record}
+                  canEdit={editable}
+                  busy={busy}
+                  onSummarize={async () => {
+                    if (
+                      !confirm(
+                        "Send these meeting notes to Groq to generate a summary?",
+                      )
+                    )
+                      return;
+                    setBusy(true);
+                    fail("");
+                    try {
+                      select(
+                        await api("interactions/" + record.id + "/summary", {
+                          method: "POST",
+                        }),
+                      );
+                    } catch (e) {
+                      fail(e.message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                />
+              ) : (
+                <dl>
+                  {Object.entries(record).map(([k, v]) => (
+                    <React.Fragment key={k}>
+                      <dt>{label(k)}</dt>
+                      <dd>{show(k, v)}</dd>
+                    </React.Fragment>
+                  ))}
+                </dl>
+              )}
               <div className="actions">
                 {editable && <button onClick={() => edit("edit")}>Edit</button>}
                 {manager && page === "hcps" && (
@@ -347,10 +478,24 @@ export default function Workspace({ page, title, user }) {
                 {admin && page === "users" && record.id !== user.id && (
                   <>
                     <button onClick={() => edit("role")}>Change role</button>
-                    <button disabled={busy || record.is_active}
-                      title={record.is_active ? "Deactivate this user before deletion" : "Permanently delete this account"}
-                      onClick={() => confirm("Permanently delete " + record.email + " and their sign-in data? This cannot be undone.") &&
-                        action(() => api("users/" + record.id, {method:"DELETE"}))}>
+                    <button
+                      disabled={busy || record.is_active}
+                      title={
+                        record.is_active
+                          ? "Deactivate this user before deletion"
+                          : "Permanently delete this account"
+                      }
+                      onClick={() =>
+                        confirm(
+                          "Permanently delete " +
+                            record.email +
+                            " and their sign-in data? This cannot be undone.",
+                        ) &&
+                        action(() =>
+                          api("users/" + record.id, { method: "DELETE" }),
+                        )
+                      }
+                    >
                       Delete user
                     </button>
                     <button
@@ -385,6 +530,7 @@ export default function Workspace({ page, title, user }) {
             </>
           ) : mode === "create" && page === "interactions" ? (
             <InteractionForm
+              onBusyChange={setBusy}
               onSaved={() => {
                 close();
                 reload((n) => n + 1);

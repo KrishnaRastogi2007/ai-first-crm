@@ -73,8 +73,19 @@ class Settings(BaseSettings):
         if (url.scheme not in {"http", "https"} or not url.hostname or url.username is not None
                 or url.password is not None or url.query or url.fragment):
             raise ValueError("API_BASE_URL must be an HTTP(S) service URL")
-        if self.APP_ENV == "production" and url.scheme != "https":
-            raise ValueError("Production API_BASE_URL requires HTTPS")
+        if self.APP_ENV == "production":
+            if url.scheme != "https":
+                raise ValueError("Production API_BASE_URL requires HTTPS")
+            if not self.CORS_ALLOWED_ORIGINS:
+                raise ValueError("Production requires explicit CORS_ALLOWED_ORIGINS")
+            for origin in self.CORS_ALLOWED_ORIGINS:
+                parsed = urlsplit(origin)
+                if (parsed.scheme != "https" or not parsed.hostname or "*" in origin
+                        or parsed.username is not None or parsed.path or parsed.query
+                        or parsed.fragment or any(char.isspace() for char in origin)):
+                    raise ValueError("Production CORS origins must be explicit HTTPS origins")
+                if parsed.port is not None and parsed.port == 0:
+                    raise ValueError("Invalid production CORS port")
         return self
 
 

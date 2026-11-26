@@ -100,7 +100,7 @@ function Entries({
   );
 }
 
-export default function InteractionForm({ onSaved }) {
+export default function InteractionForm({ onSaved, onBusyChange }) {
   const [query, search] = useState(""),
     [matches, list] = useState([]),
     [hcp, select] = useState(null);
@@ -120,6 +120,8 @@ export default function InteractionForm({ onSaved }) {
     [error, fail] = useState(""),
     [busy, loading] = useState(false);
   const key = useRef(crypto.randomUUID());
+  const savedId = useRef(null);
+  const [voiceFile, setVoiceFile] = useState(null);
   useEffect(() => {
     let active = true;
     const timer = setTimeout(
@@ -140,6 +142,7 @@ export default function InteractionForm({ onSaved }) {
   }, [query]);
   async function run(fn) {
     loading(true);
+    onBusyChange?.(true);
     fail("");
     try {
       await fn();
@@ -147,6 +150,7 @@ export default function InteractionForm({ onSaved }) {
       fail(e.message);
     } finally {
       loading(false);
+      onBusyChange?.(false);
     }
   }
   function addAction(notes = "") {
@@ -157,34 +161,51 @@ export default function InteractionForm({ onSaved }) {
   }
   async function save(e) {
     e.preventDefault();
-    if (!hcp) return;
+    if (!hcp || busy) return;
     await run(async () => {
-      await write(
-        "interactions",
-        {
-          hcp_id: hcp.id,
-          subject,
-          interaction_type: kind,
-          interaction_date: date ? new Date(date).toISOString() : null,
-          notes,
-          details: {
-            attendees,
-            materials,
-            samples,
-            sentiment: sentiment || null,
-            topics,
-            outcomes,
-            transcript,
-            voice_consent: Boolean(transcript),
+      if (savedId.current === null) {
+        const created = await write(
+          "interactions",
+          {
+            hcp_id: hcp.id,
+            subject,
+            interaction_type: kind,
+            interaction_date: date ? new Date(date).toISOString() : null,
+            notes,
+            details: {
+              attendees,
+              materials,
+              samples,
+              sentiment: sentiment || null,
+              topics,
+              outcomes,
+              transcript,
+              voice_consent: Boolean(transcript),
+            },
+            followups: actions.map((a) => ({
+              notes: a.notes,
+              due_date: new Date(a.due).toISOString(),
+            })),
           },
-          followups: actions.map((a) => ({
-            notes: a.notes,
-            due_date: new Date(a.due).toISOString(),
-          })),
-        },
-        "POST",
-        { "Idempotency-Key": key.current },
-      );
+          "POST",
+          { "Idempotency-Key": key.current },
+        );
+        savedId.current = created.id;
+      }
+      if (voiceFile) {
+        const body = new FormData();
+        body.append("file", voiceFile);
+        try {
+          await api("interactions/" + savedId.current + "/audio", {
+            method: "PUT",
+            body,
+          });
+        } catch (error) {
+          throw new Error(
+            "Interaction saved. Audio attachment failed: " + error.message,
+          );
+        }
+      }
       onSaved();
     });
   }
@@ -214,16 +235,20 @@ export default function InteractionForm({ onSaved }) {
             Selected HCP: {hcp.name} (#{hcp.id})
           </p>
         )}
-        <AudioPanel
-          key={hcp?.id || 0}
-          hcpId={hcp?.id}
-          onPreview={(p) => {
-            transcribe(p.transcript);
-            note(p.summary);
-          }}
-        />
+        {savedId.current === null && (
+          <AudioPanel
+            key={hcp?.id || 0}
+            hcpId={hcp?.id}
+            onPreview={(p, file) => {
+              transcribe(p.transcript);
+              note(p.summary);
+              setVoiceFile(file);
+              title((current) => current || "Voice interaction");
+            }}
+          />
+        )}
         <form onSubmit={save}>
-          <fieldset disabled={busy}>
+          <fieldset disabled={busy || savedId.current !== null}>
             <legend>Interaction details</legend>
             <label>
               Subject
@@ -368,10 +393,12 @@ export default function InteractionForm({ onSaved }) {
                 </button>
               </div>
             ))}
-            <button className="primary" disabled={!hcp || busy}>
-              Confirm and log interaction
-            </button>
           </fieldset>
+          <button className="primary" disabled={!hcp || busy}>
+            {savedId.current === null
+              ? "Confirm and log interaction"
+              : "Retry audio attachment"}
+          </button>
         </form>
         {error && <p role="alert">{error}</p>}
       </section>

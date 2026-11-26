@@ -31,17 +31,21 @@ class RequestIDMiddleware:
         request_id = str(uuid4())
         scope.setdefault("state",{})["request_id"] = request_id
         token = request_id_var.set(request_id)
+        api_request = scope["path"].startswith("/api/v1/")
 
         async def send_with_request_id(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = [
                     (name,value)
                     for name,value in message.get("headers",[])
-                    if name.lower() !=b"x-request-id"
+                    if name.lower() != b"x-request-id"
+                    and not (api_request and name.lower() == b"cache-control")
                 ]
                 headers.append(
                     (b"x-request-id", request_id.encode("ascii"))
                 )
+                if api_request:
+                    headers.append((b"cache-control", b"no-store"))
                 message = {**message, "headers": headers}
 
             await send(message)

@@ -96,7 +96,7 @@ async def test_graph_executes_search_tool_and_returns_final_answer():
             },
             config={
                 "configurable": {
-                    "access_token": "test-access-token",
+                    "__crm_access_token": "test-access-token",
                 }
             },
         )

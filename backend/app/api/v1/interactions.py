@@ -5,6 +5,8 @@ from app.modules.interaction.schemas import InteractionCreate, InteractionRespon
 from app.modules.interaction.service import InteractionService
 from app.modules.interaction.schemas import InteractionPatch
 from app.db.database import get_db
+from app.integrations.groq import LLMConfigurationError
+from app.integrations.llm import LLMProviderError, summarize_notes
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -72,6 +74,58 @@ async def create_interaction(
         interaction_data, current_user.id, owner_id=field_rep_id(current_user),
         idempotency_key=idempotency_key,
     )
+
+
+@router.post("/interactions/{id}/summary", response_model=InteractionResponse)
+async def generate_meeting_summary(
+    id: int,
+    service: InteractionService = Depends(get_interaction_service),
+    user=Depends(require_permission(Permission.INTERACTION_UPDATE)),
+    db: AsyncSession = Depends(get_db),
+):
+    actor_id, owner_id = user.id, field_rep_id(user)
+    record = await service.get_interaction_by_id(id, owner_id)
+    if record is None:
+        raise HTTPException(404, "Interaction Not Found")
+    if record.meeting_summary:
+        return record
+    details = record.details or {}
+    notes = "\n\n".join(
+        f"{label}: {value.strip()}" for label, value in (
+            ("Notes", record.notes), ("Topics discussed", details.get("topics")),
+            ("Outcomes", details.get("outcomes")),
+        ) if value and value.strip()
+    )
+    if record.interaction_type.lower() != "meeting" or not notes:
+        raise HTTPException(422, "Add notes, topics or outcomes before generating a meeting summary")
+    hcp_id, subject, version = record.hcp_id, record.subject, record.updated_at
+    await service._require_accessible_hcp(hcp_id, owner_id)
+    await db.rollback()
+    try:
+        summary = await summarize_notes(subject, notes)
+    except LLMConfigurationError:
+        raise HTTPException(503, "Groq is not configured for meeting summaries") from None
+    except LLMProviderError:
+        raise HTTPException(502, "Summary provider unavailable. Try again.") from None
+    await service._require_accessible_hcp(hcp_id, owner_id)
+    current = await service.repository.get_by_id(id, user_id=owner_id, for_update=True)
+    if current is None:
+        raise HTTPException(404, "Interaction Not Found")
+    if current.updated_at != version or current.hcp_id != hcp_id:
+        raise HTTPException(409, "Interaction changed. Reopen it before generating a summary.")
+    if current.meeting_summary:
+        return current
+    await db.execute(text("""
+        UPDATE interactions SET meeting_summary=:summary, summary_available_at=NULL WHERE id=:id
+    """), {"id": id, "summary": summary})
+    await db.execute(text("""
+        INSERT INTO audit_events(actor_id, resource, record_id, action, changes, source)
+        VALUES (:actor, 'interactions', :id, 'UPDATE',
+                jsonb_build_object('meeting_summary', jsonb_build_object('changed',true)), 'ai')
+    """), {"actor": actor_id, "id": id})
+    await db.commit()
+    await db.refresh(current)
+    return current
 
 
 @router.put("/interactions/{id}", response_model=InteractionResponse)

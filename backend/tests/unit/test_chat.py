@@ -53,7 +53,7 @@ def test_chat_invokes_graph_with_message_and_token(client):
 
     assert args[0]["messages"][0].content == "Find Dr. Sharma"
     assert kwargs["config"]["recursion_limit"] == 12
-    assert kwargs["config"]["configurable"]["access_token"] == (
+    assert kwargs["config"]["configurable"]["__crm_access_token"] == (
         "test-access-token"
     )
 

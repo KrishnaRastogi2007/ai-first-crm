@@ -11,7 +11,7 @@ from app.tools.search_hcp import search_hcp
 def tool_config():
     return {
         "configurable": {
-            "access_token": "test-access-token",
+            "__crm_access_token": "test-access-token",
         }
     }
 

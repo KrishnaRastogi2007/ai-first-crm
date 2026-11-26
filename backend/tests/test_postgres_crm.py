@@ -35,7 +35,11 @@ async def test_crm_write_and_audit(monkeypatch):
             admin = Users(name="Admin", email=email, password_hash=await hash_password(password), role="admin")
             rep = Users(name="Rep", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
                         role="field_representative")
-            db.add_all([admin, rep])
+            manager = Users(name="Manager", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
+                            role="sales_manager")
+            compliance = Users(name="Compliance", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
+                               role="compliance_officer")
+            db.add_all([admin, rep, manager, compliance])
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test/api/v1/") as client:
             ready = await client.get("http://test/ready")
             assert ready.status_code == 200
@@ -45,6 +49,14 @@ async def test_crm_write_and_audit(monkeypatch):
             tokens = login.json()
             client.headers["Authorization"] = f"Bearer {tokens['access_token']}"
             assert (await client.get("users")).status_code == 200
+            for member, users_status, hcps_status in ((manager, 200, 200), (compliance, 403, 403)):
+                role_login = await client.post("auth/login", data={"username": member.email, "password": password})
+                assert role_login.status_code == 200
+                headers = {"Authorization": f"Bearer {role_login.json()['access_token']}"}
+                assert (await client.get("users/me", headers=headers)).status_code == 200
+                assert (await client.get("users", headers=headers)).status_code == users_status
+                assert (await client.get("hcps", headers=headers)).status_code == hcps_status
+                assert (await client.get("audit", headers=headers)).status_code == 403
             logout = await client.post("auth/logout", json={"refresh_token": tokens["refresh_token"]})
             assert logout.status_code == 200
             assert (await client.get("users")).status_code == 401
@@ -65,6 +77,9 @@ async def test_crm_write_and_audit(monkeypatch):
             fresh_rep = await client.post("auth/login", data=rep_login)
             assert fresh_rep.status_code == 200
             rep_access = fresh_rep.json()["access_token"]
+            forged_tool_headers = {"Authorization": f"Bearer {rep_access}", "X-CRM-Tool": "forged"}
+            assert (await client.patch(f"users/{admin.id}/role", json={"role": "field_representative"},
+                                       headers=forged_tool_headers)).status_code == 403
             assert (await client.post(f"users/{rep.id}/activate", headers={
                 "Authorization": f"Bearer {rep_access}",
             })).status_code == 403
@@ -78,6 +93,7 @@ async def test_crm_write_and_audit(monkeypatch):
             assigned = await client.patch(f"hcps/{hid}/assignment", json={"assigned_to": rep.id})
             assert assigned.status_code == 200
             data = {"hcp_id": hid, "subject": "Follow-up visit", "interaction_type": "Meeting"}
+            assert (await client.post("interactions", json={**data, "notes": "x" * 64001})).status_code == 422
             key = {"Idempotency-Key": str(uuid4())}
             created = await client.post("interactions", json=data, headers=key)
             assert created.status_code == 200
@@ -85,8 +101,8 @@ async def test_crm_write_and_audit(monkeypatch):
             assert replay.json()["id"] == created.json()["id"]
             iid = created.json()["id"]
             tools = {tool.name: tool for tool in get_hcp_tools()}
-            admin_config = {"configurable": {"access_token": fresh_tokens["access_token"]}}
-            rep_config = {"configurable": {"access_token": rep_access}}
+            admin_config = {"configurable": {"__crm_access_token": fresh_tokens["access_token"]}}
+            rep_config = {"configurable": {"__crm_access_token": rep_access}}
             due_date = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
             with monkeypatch.context() as patch_client:
                 patch_client.setattr("httpx.AsyncClient", partial(
@@ -124,7 +140,8 @@ async def test_crm_write_and_audit(monkeypatch):
                 scheduled = await invoke("follow_up", {"interaction_id": logged_id, "due_date": due_date}, rep_config)
                 assert scheduled["assigned_to"] == rep.id
             patch = {"notes": "First edit", "expected_updated_at": created.json()["updated_at"]}
-            assert (await client.patch(f"interactions/{iid}", json=patch)).status_code == 200
+            assert (await client.patch(f"interactions/{iid}", json=patch,
+                                       headers={"X-CRM-Tool": "forged"})).status_code == 200
             patch["notes"] = "Stale edit"
             assert (await client.patch(f"interactions/{iid}", json=patch)).status_code == 409
             from app.workers import summaries
@@ -132,8 +149,23 @@ async def test_crm_write_and_audit(monkeypatch):
             monkeypatch.setattr(summaries, "summarize_notes", AsyncMock(return_value="Visit summary"))
             assert await summaries.summarize_next_meeting()
             assert (await client.get(f"interactions/{iid}")).json()["meeting_summary"] == "Visit summary"
+            from app.api.v1 import interactions as interactions_api
+            generate = AsyncMock(return_value="On-demand summary")
+            monkeypatch.setattr(interactions_api, "summarize_notes", generate)
+            pending_meeting = await client.post("interactions", json={
+                **data, "details": {"topics": "Discussed a demo"},
+            })
+            meeting_id = pending_meeting.json()["id"]
+            assert pending_meeting.json()["meeting_summary"] is None
+            path = f"interactions/{meeting_id}/summary"
+            assert (await client.post(path, headers=forged_tool_headers)).status_code == 404
+            assert (await client.post(path)).json()["meeting_summary"] == "On-demand summary"
+            assert (await client.get(f"interactions/{meeting_id}")).json()["meeting_summary"] == "On-demand summary"
+            assert (await client.post(path)).status_code == 200
+            generate.assert_awaited_once()
             assert (await client.delete(f"hcps/{hid}")).status_code == 409
             followup = {"interaction_id": iid, "assigned_to": admin.id, "due_date": datetime.now(timezone.utc).isoformat()}
+            assert (await client.post("followups", json={**followup, "notes": "x" * 12001})).status_code == 422
             first, retry = await asyncio.gather(*(
                 client.post("followups", json=followup, headers=key) for _ in range(2)
             ))
@@ -181,12 +213,28 @@ async def test_crm_write_and_audit(monkeypatch):
                 "file": ("voice.wav", b"RIFF" + bytes(4) + b"WAVEfmt " + bytes(32), "audio/wav")
             })
             assert upload.status_code == 200
+            wrong_mime = await client.put(f"interactions/{iid}/audio", files={
+                "file": ("voice.wav", b"RIFF" + bytes(4) + b"WAVE", "text/html")
+            })
+            assert wrong_mime.status_code == 415
 
             from app.api.v1 import recovery
             monkeypatch.setattr(recovery.settings, "SMTP_HOST", "mail.test")
             monkeypatch.setattr(recovery.settings, "MAIL_FROM", "sender@example.org")
             monkeypatch.setattr(recovery.settings, "PASSWORD_RESET_URL", "https://crm.test/reset")
             deliver = AsyncMock()
+            with monkeypatch.context() as production:
+                production.setattr(recovery.settings, "APP_ENV", "production")
+                production.setattr(recovery.settings, "ALLOW_PUBLIC_REGISTRATION", None)
+                blocked_signup = await client.post("auth/register", json={
+                    "email": "signup@example.org", "password": "Registration123!", "name": "Signup",
+                })
+                assert blocked_signup.status_code == 403
+                reset_attempt = {"token": "t" * 43, "new_password": "Another-password2!"}
+                for attempt in range(6):
+                    limited = await client.post("auth/reset-password", json=reset_attempt,
+                                                headers={"X-Forwarded-For": f"192.0.2.{attempt + 1}"})
+                assert limited.status_code == 429 and int(limited.headers["Retry-After"]) > 0
             from app.workers import tasks
             monkeypatch.setattr(tasks, "SessionLocal", sessions)
             monkeypatch.setattr(tasks, "send_mail", deliver)
@@ -202,6 +250,15 @@ async def test_crm_write_and_audit(monkeypatch):
             preview = await client.post("interactions/voice-preview", files=wav,
                                         data={"hcp_id": hid, "consent": "true"})
             assert preview.json()["summary"] == "Reviewed summary"
+            with monkeypatch.context() as failed_summary:
+                from app.integrations.llm import LLMProviderError
+                failed_summary.setattr(audio, "summarize_notes",
+                                       AsyncMock(side_effect=LLMProviderError("Unavailable")))
+                fallback = await client.post("interactions/voice-preview", files=wav,
+                                             data={"hcp_id": hid, "consent": "true"})
+                assert fallback.status_code == 200
+                assert fallback.json() == {"transcript": "Synthetic transcript",
+                                           "summary": "Synthetic transcript", "summary_generated": False}
             visit = {**data, "notes": preview.json()["summary"], "details": {
                 "materials": ["Visit guide"], "voice_consent": True, "transcript": preview.json()["transcript"],
                 "samples": [{"name":"Demo", "quantity":2}]},
@@ -209,6 +266,10 @@ async def test_crm_write_and_audit(monkeypatch):
             visit_key = {"Idempotency-Key": str(uuid4())}
             saved = await client.post("interactions", json=visit, headers=visit_key)
             assert saved.status_code == 200
+            saved_id = saved.json()["id"]
+            assert (await client.put(f"interactions/{saved_id}/audio", files=wav)).status_code == 200
+            transcription = await client.post(f"interactions/{saved_id}/transcription")
+            assert transcription.json() == {"text": "Synthetic transcript"}
             replay = await client.post("interactions", json=visit, headers=visit_key)
             assert saved.json()["id"] == replay.json()["id"]
             assert (await client.get("interactions/catalog/materials?query=guide")).json() == ["Visit guide"]

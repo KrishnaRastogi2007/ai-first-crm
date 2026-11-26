@@ -41,7 +41,7 @@ def create_error_response(
     return JSONResponse(
         status_code=status_code,
         content={"error": error},
-        headers={**(headers or {}), "X-Request-ID": request_id},
+        headers={**(headers or {}), "X-Request-ID": request_id, "Cache-Control": "no-store"},
     )
 
 
@@ -103,8 +103,8 @@ async def unhandled_exception_handler(
     """Handle unexpected server errors without exposing internals."""
 
     logger.error(
-        "Unhandled application exception",
-        exc_info=(type(exc), exc, exc.__traceback__),
+        "Unhandled application exception (%s)",
+        type(exc).__name__,
     )
 
     response = create_error_response(
