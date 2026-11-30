@@ -6,6 +6,7 @@ from app.modules.hcp.repository import HCPRepository
 from app.modules.interaction.models import Interaction
 from app.modules.interaction.repository import InteractionRepository
 from app.modules.interaction.schemas import InteractionCreate, InteractionPatch
+from app.core.authorization import Permission,has_permission
 
 
 class InteractionService:
@@ -101,15 +102,18 @@ class InteractionService:
 
         return await self.repository.update(interaction)
 
-    async def delete_interaction(self, interaction_id: int):
-
+    async def delete_interaction(self, interaction_id: int,current_user):
+        if not has_permission(current_user.role,Permission.INTERACTION_DELETE):
+            raise HTTPException(
+                status_code=403,
+                detail="You Not Have Permission To Delete Interaction"
+            )
         interaction = await self.repository.get_by_id(interaction_id)
 
         if interaction is None:
             return None
 
         await self.repository.delete(interaction)
-
         return True
 
     async def patch_interaction(self, interaction_id: int, patch: InteractionPatch, owner_id: int | None):

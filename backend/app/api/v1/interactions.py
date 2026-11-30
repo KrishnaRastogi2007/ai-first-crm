@@ -151,7 +151,7 @@ async def delete_interaction(
     service: InteractionService = Depends(get_interaction_service),
     current_user=Depends(require_permission(Permission.INTERACTION_DELETE)),
 ):
-    interaction = await service.delete_interaction(id)
+    interaction = await service.delete_interaction(id,current_user)
 
     if interaction is None:
         raise HTTPException(status_code=404, detail="Interaction Not Found")

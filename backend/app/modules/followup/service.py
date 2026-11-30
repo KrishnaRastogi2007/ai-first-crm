@@ -6,6 +6,7 @@ from app.modules.followup.models import FollowUp
 from app.modules.followup.repository import FollowUpRepository
 from app.modules.followup.schemas import FollowUpCreate, FollowUpPatch
 from app.modules.interaction.repository import InteractionRepository
+from app.core.authorization import Permission,has_permission
 
 
 class FollowUpService:
@@ -114,7 +115,12 @@ class FollowUpService:
 
         return await self.repository.update(followup)
 
-    async def delete_followup(self, followup_id: int):
+    async def delete_followup(self, followup_id: int,current_user):
+        if not has_permission(current_user.role,Permission.FOLLOWUP_DELETE):
+            raise HTTPException(
+                status_code=403,
+                detail="You Not Have Permissin To Delet Follow-UPs"
+            )
 
         followup = await self.repository.get_by_id(followup_id)
 

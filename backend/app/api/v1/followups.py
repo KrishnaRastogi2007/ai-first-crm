@@ -79,7 +79,7 @@ async def delete_followup(
     current_user=Depends(require_permission(Permission.FOLLOWUP_DELETE)),
 ):
 
-    followup = await service.delete_followup(id)
+    followup = await service.delete_followup(id,current_user)
 
     if followup is None:
         raise HTTPException(status_code=404, detail="FollowUp Not Found")

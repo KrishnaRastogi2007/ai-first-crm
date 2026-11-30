@@ -134,6 +134,7 @@ async def assign_hcp(
     hcp = await service.assign_hcp(
         hcp_id=id,
         assigned_to=assignment_data.assigned_to,
+        current_user=current_user,
     )
 
     if hcp is None:

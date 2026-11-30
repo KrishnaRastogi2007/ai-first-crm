@@ -1,10 +1,9 @@
-
 from fastapi import HTTPException
-
 from app.modules.auth.repository import UserRepository
 from app.modules.hcp.models import HCP
 from app.modules.hcp.repository import HCPRepository
 from app.modules.hcp.schemas import HCPCreate, HCPPatch
+from app.core.authorization import Permission,has_permission
 
 
 class HCPService:
@@ -162,7 +161,13 @@ class HCPService:
         self,
         hcp_id: int,
         assigned_to: int | None,
+        current_user,
     ):
+        if not has_permission(current_user.role , Permission.HCP_ASSIGN):
+            raise HTTPException(
+                status_code=403,
+                detail="You Do Not Have Permission To Assign HCPs",
+            )
         hcp = await self.repository.get_by_id(hcp_id, for_update=True)
 
         if hcp is None:

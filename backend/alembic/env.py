@@ -24,7 +24,7 @@ if config.config_file_name is not None:
 
 
 # Database URL .env -> config.py -> settings se aa raha hai
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
 
 
 # Alembic ko saare SQLAlchemy models ki metadata do
