@@ -83,6 +83,17 @@ class PaginatedUserResponse(BaseModel):
     total: int
     pages: int
 
+
+class UserSearch(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=100)
+    email: str | None = Field(None, min_length=1, max_length=150)
+    phone: str | None = Field(
+        None, max_length=40, pattern=r"^[+0-9 ().-]*[0-9][+0-9 ().-]*$",
+    )
+    user_id: int | None = Field(None, ge=1, le=2147483647)
+    role: UserRole | None = None
+    is_active: bool | None = None
+
 class UserRoleUpdate(BaseModel):
     role:UserRole
 

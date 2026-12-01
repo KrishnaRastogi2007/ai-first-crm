@@ -40,6 +40,7 @@ const options = {
   ],
 };
 const label = (k) => k.replaceAll("_", " ");
+const userSearchFields = { name: "Name", email: "Email", phone: "Phone number", user_id: "User ID" };
 const show = (k, v) =>
   v == null
     ? "—"
@@ -68,7 +69,7 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
     ["Materials shared", details.materials],
     [
       "Samples distributed",
-      details.samples?.map((sample) => sample.name + " × " + sample.quantity),
+      details.samples?.map((sample) => sample.name + (sample.quantity == null ? " (quantity unspecified)" : " × " + sample.quantity)),
     ],
   ];
   return (
@@ -82,7 +83,7 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
       {details.sentiment && <p>Observed sentiment: {details.sentiment}</p>}
       <h3>Notes</h3>
       <p>{record.notes || "No notes recorded."}</p>
-      {record.interaction_type.toLowerCase() === "meeting" && (
+      {(record.meeting_summary || record.interaction_type.toLowerCase() === "meeting") && (
         <section>
           <h3>Meeting summary</h3>
           <p>
@@ -123,6 +124,13 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
             </section>
           ),
       )}
+      {details.voice_facts?.length > 0 && (
+        <section>
+          <h3>Reviewed meeting facts</h3>
+          <ul>{details.voice_facts.map((fact, index) =>
+            <li key={index}><strong>{label(fact.kind)}</strong> · {fact.text}</li>)}</ul>
+        </section>
+      )}
       {details.transcript && (
         <details>
           <summary>Voice transcript</summary>
@@ -135,7 +143,9 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
 export default function Workspace({ page, title, user }) {
   const [index, turn] = useState(1),
     [search, filter] = useState(""),
-    [searchBy, setSearchBy] = useState(page === "hcps" ? "keyword" : "subject"),
+    [searchBy, setSearchBy] = useState(page === "hcps" ? "keyword" : page === "users" ? "name" : "subject"),
+    [userRole, setUserRole] = useState(""),
+    [userStatus, setUserStatus] = useState(""),
     [exact, setExact] = useState(false),
     [rev, reload] = useState(0),
     [result, setResult] = useState(null),
@@ -153,7 +163,12 @@ export default function Workspace({ page, title, user }) {
       if (cursors[index - 1]) params.set("before", cursors[index - 1]);
     } else {
       params.set("page", index);
-      if (search) {
+      if (page === "users" && user.role === "admin") {
+        const value = search.trim();
+        if (value && (searchBy !== "phone" || /[0-9]/.test(value))) params.set(searchBy, value);
+        if (userRole) params.set("role", userRole);
+        if (userStatus) params.set("is_active", userStatus);
+      } else if (page !== "users" && search) {
         params.set(searchBy, search);
         if (exact && ["email", "organization"].includes(searchBy))
           params.set(searchBy + "_exact", "true");
@@ -161,7 +176,12 @@ export default function Workspace({ page, title, user }) {
     }
     api(page + "?" + params)
       .then((r) => {
-        if (active) setResult(r);
+        if (!active) return;
+        if (page === "users" && index > Math.max(1, r.pages)) {
+          turn(Math.max(1, r.pages));
+          return;
+        }
+        setResult(r);
       })
       .catch((e) => {
         if (active) fail(e.message);
@@ -169,7 +189,7 @@ export default function Workspace({ page, title, user }) {
     return () => {
       active = false;
     };
-  }, [page, index, search, searchBy, exact, rev, cursors]);
+  }, [page, index, search, searchBy, exact, rev, cursors, userRole, userStatus, user.role]);
   const rows = page === "audit" ? result : result?.items,
     admin = user.role === "admin",
     manager = admin || user.role === "sales_manager";
@@ -187,6 +207,19 @@ export default function Workspace({ page, title, user }) {
       reload((n) => n + 1);
     } catch (e) {
       fail(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function showSavedInteraction({ interaction_id }) {
+    setBusy(true);
+    fail("");
+    try {
+      select(await api("interactions/" + interaction_id));
+      edit("view");
+      reload((n) => n + 1);
+    } catch (error) {
+      fail(error.message);
     } finally {
       setBusy(false);
     }
@@ -237,7 +270,6 @@ export default function Workspace({ page, title, user }) {
     <>
       <div className="heading">
         <div>
-          <span className="eyebrow">COMMERCIAL OPERATIONS</span>
           <h1>{title}</h1>
         </div>
         {fields[page] && (
@@ -259,6 +291,47 @@ export default function Workspace({ page, title, user }) {
             {page === "audit" ? "Recorded changes" : "Records"}{" "}
             {result?.total != null && <small>{result.total}</small>}
           </h3>
+          {page === "users" && admin && (
+            <div className="search user-search">
+              <select aria-label="Search users by" value={searchBy} onChange={(event) => {
+                setSearchBy(event.target.value);
+                filter("");
+                turn(1);
+              }}>
+                {Object.entries(userSearchFields).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+              </select>
+              <input
+                aria-label="Search users"
+                placeholder={userSearchFields[searchBy]}
+                type={searchBy === "phone" ? "tel" : "search"}
+                inputMode={searchBy === "user_id" ? "numeric" : undefined}
+                maxLength={{ name: 100, email: 150, phone: 40, user_id: 10 }[searchBy]}
+                value={search}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (searchBy === "user_id" && value && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 2147483647)) return;
+                  if (searchBy === "phone" && !/^[+0-9 ().-]*$/.test(value)) return;
+                  filter(value);
+                  turn(1);
+                }}
+              />
+              <select aria-label="Filter by role" value={userRole} onChange={(event) => {
+                setUserRole(event.target.value);
+                turn(1);
+              }}>
+                <option value="">All roles</option>
+                {options.role.map((role) => <option key={role} value={role}>{label(role)}</option>)}
+              </select>
+              <select aria-label="Filter by account status" value={userStatus} onChange={(event) => {
+                setUserStatus(event.target.value);
+                turn(1);
+              }}>
+                <option value="">All statuses</option>
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </div>
+          )}
           {["hcps", "interactions"].includes(page) && (
             <div className="search">
               <select
@@ -312,7 +385,7 @@ export default function Workspace({ page, title, user }) {
             <thead>
               <tr>
                 {columns[page].map((k) => (
-                  <th key={k}>{label(k)}</th>
+                  <th key={k}>{page === "users" && k === "is_active" ? "Account status" : label(k)}</th>
                 ))}
                 <th>Details</th>
               </tr>
@@ -321,7 +394,13 @@ export default function Workspace({ page, title, user }) {
               {rows?.map((r) => (
                 <tr key={r.id}>
                   {columns[page].map((k) => (
-                    <td key={k}>{show(k, r[k])}</td>
+                    <td key={k}>
+                      {page === "users" && k === "is_active" ? (
+                        <span className={r.is_active ? "account-status is-active" : "account-status"}>
+                          {show(k, r[k])}
+                        </span>
+                      ) : show(k, r[k])}
+                    </td>
                   ))}
                   <td>
                     <button
@@ -374,10 +453,11 @@ export default function Workspace({ page, title, user }) {
             Page {index}
             {result?.pages ? " of " + result.pages : ""}
           </span>
-          <button disabled={index <= 1} onClick={() => turn(index - 1)}>
+          <button aria-label="Previous page" disabled={index <= 1} onClick={() => turn(index - 1)}>
             <ChevronLeft size={15} />
           </button>
           <button
+            aria-label="Next page"
             disabled={
               !rows?.length ||
               (page === "audit" ? rows.length < 15 : index >= result.pages)
@@ -413,10 +493,9 @@ export default function Workspace({ page, title, user }) {
           {mode === "voice" ? (
             <AudioPanel
               record={record}
-              onSave={(updated) => {
-                select(updated);
-                reload((n) => n + 1);
-              }}
+              user={user}
+              onBusyChange={setBusy}
+              onSave={showSavedInteraction}
             />
           ) : mode === "view" ? (
             <>
@@ -518,23 +597,14 @@ export default function Workspace({ page, title, user }) {
                   </>
                 )}
               </div>
-              {page === "interactions" && (
-                <AudioPanel
-                  record={record}
-                  onSave={(r) => {
-                    select(r);
-                    reload((n) => n + 1);
-                  }}
-                />
-              )}
+              {page === "interactions" && editable &&
+                <button type="button" onClick={() => edit("voice")}><Mic size={16} /> Voice log</button>}
             </>
           ) : mode === "create" && page === "interactions" ? (
             <InteractionForm
+              user={user}
               onBusyChange={setBusy}
-              onSaved={() => {
-                close();
-                reload((n) => n + 1);
-              }}
+              onSaved={showSavedInteraction}
             />
           ) : (
             <form key={mode} onSubmit={submit}>

@@ -1,4 +1,4 @@
-# AI-First CRM – HCP Module
+# SVR CRM
 -- An AI-first Customer Relationship Management system for managing
 Healthcare Professional interactions.
 
@@ -184,7 +184,7 @@ AI chat endpoint    Authenticated chat with per-user conversation history
 LangGraph agent    CRM tools for logging, edits, follow-ups, history, search and summarization
 Groq integration    Chat, transcription and optional automatic meeting summaries
 Background workers    PostgreSQL-backed email delivery and summary processing
-Audio storage    Interaction recordings are stored in PostgreSQL
+Voice-to-CRM    Consented audio processing, private drafts, and human-approved interaction and follow-up changes
 Audit logging    Admin-only API for HCP, assignment, interaction, follow-up and account changes
 
 The architecture document describes additional deployment options. For the current service profiles and configuration, see the [backend setup guide](backend/README.MD).
@@ -205,7 +205,7 @@ Create backend/.env. The current config.py requires these variables:
 backend/.env
 
 env
-APP_NAME=AI-First CRM
+APP_NAME=SVR CRM
 APP_ENV=development
 DATABASE_URL=postgresql+asyncpg://crm_app:password@localhost:5432/ai_first_crm
 JWT_SECRET_KEY=replace-with-a-long-random-secret

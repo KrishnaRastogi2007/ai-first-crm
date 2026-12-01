@@ -49,13 +49,13 @@ class HCPRepository:
         # Name: case-insensitive partial matching.
         if name and name.strip():
             filters.append(
-                HCP.name.ilike(f"%{name.strip()}%")
+                HCP.name.icontains(name.strip(), autoescape=True)
             )
 
         # Specialty: case-insensitive partial matching.
         if specialty and specialty.strip():
             filters.append(
-                HCP.specialty.ilike(f"%{specialty.strip()}%")
+                HCP.specialty.icontains(specialty.strip(), autoescape=True)
             )
 
         # Email: partial or exact matching.
@@ -64,11 +64,11 @@ class HCPRepository:
 
             if email_exact:
                 filters.append(
-                    HCP.email.ilike(email_value)
+                    func.lower(HCP.email) == func.lower(email_value)
                 )
             else:
                 filters.append(
-                    HCP.email.ilike(f"%{email_value}%")
+                    HCP.email.icontains(email_value, autoescape=True)
                 )
 
         # Organization: partial or exact matching.
@@ -77,25 +77,23 @@ class HCPRepository:
 
             if organization_exact:
                 filters.append(
-                    HCP.organization.ilike(organization_value)
+                    func.lower(HCP.organization) == func.lower(organization_value)
                 )
             else:
                 filters.append(
-                    HCP.organization.ilike(
-                        f"%{organization_value}%"
-                    )
+                    HCP.organization.icontains(organization_value, autoescape=True)
                 )
 
         # Keyword: search across all four fields.
         if keyword and keyword.strip():
-            pattern = f"%{keyword.strip()}%"
+            term = keyword.strip()
 
             filters.append(
                 or_(
-                    HCP.name.ilike(pattern),
-                    HCP.specialty.ilike(pattern),
-                    HCP.organization.ilike(pattern),
-                    HCP.email.ilike(pattern),
+                    HCP.name.icontains(term, autoescape=True),
+                    HCP.specialty.icontains(term, autoescape=True),
+                    HCP.organization.icontains(term, autoescape=True),
+                    HCP.email.icontains(term, autoescape=True),
                 )
             )
 

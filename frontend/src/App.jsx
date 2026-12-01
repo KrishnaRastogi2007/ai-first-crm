@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { useSelector } from "react-redux";
 import {
-  Layers3,
   ContactRound,
   CalendarCheck,
   MessagesSquare,
@@ -45,16 +44,16 @@ function Shell({ user }) {
   const title = allowed.find(([id]) => id === page)[1];
   return (
     <div className="shell">
-      <aside className={menu ? "open" : ""}>
+      <aside id="workspace-navigation" className={menu ? "open" : ""}>
         <div className="brand">
-          <Layers3 /> Fieldwork
+          <span className="brand-mark" aria-hidden="true">SVR</span> SVR CRM
         </div>
-        <span className="navlabel">WORKSPACE</span>
-        <nav>
+        <nav aria-label="Workspace">
           {allowed.map(([id, label, Icon]) => (
             <button
               key={id}
               className={page === id ? "active" : ""}
+              aria-current={page === id ? "page" : undefined}
               onClick={() => {
                 go(id);
                 setMenu(false);
@@ -75,15 +74,17 @@ function Shell({ user }) {
         </div>
       </aside>
       <main className="content">
-        <header>
+        <header className="mobile-header">
           <button
             className="mobile"
             onClick={() => setMenu(!menu)}
             aria-label="Toggle navigation"
+            aria-expanded={menu}
+            aria-controls="workspace-navigation"
           >
             <Menu />
           </button>
-          Workspace <span>/</span> <strong>{title}</strong>
+          <strong>SVR CRM</strong>
         </header>
         <section className="body">
           {page === "account" ? (

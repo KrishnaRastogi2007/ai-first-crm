@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.core.authorization import Permission
 from app.core.dependencies import get_current_user, get_user_service, require_permission
-from app.modules.auth.schemas import PaginatedUserResponse, UserResponse, UserRoleUpdate, UserSessionResponse
+from app.modules.auth.schemas import PaginatedUserResponse, UserResponse, UserRoleUpdate, UserSearch, UserSessionResponse
 from app.modules.auth.service import UserService
 from sqlalchemy import text, update
 from datetime import datetime, timezone
@@ -90,10 +90,15 @@ async def revoke_device(session_id: int, current_user=Depends(get_current_user),
 async def get_users(
     page:int = Query(1,ge=1),
     limit:int = Query(20,ge=1,le=50),
+    filters: UserSearch = Depends(),
     service: UserService = Depends(get_user_service),
     current_user=Depends(require_permission(Permission.USERS_READ)),
 ):
-    return await service.get_all_users(page,limit)
+    if not filters.model_dump(exclude_none=True):
+        return await service.get_all_users(page, limit)
+    if current_user.role != "admin":
+        raise HTTPException(403, "Only administrators can search users")
+    return await service.get_all_users(page, limit, filters)
 
 
 @router.get("/users/me", response_model=UserResponse)

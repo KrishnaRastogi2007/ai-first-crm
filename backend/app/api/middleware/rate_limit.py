@@ -16,8 +16,8 @@ MAX_TRACKED_CLIENTS = 10_000
 _login_windows: OrderedDict[str, tuple[float, int]] = OrderedDict()
 
 
-async def shared_limit(request: Request, action: str, maximum: int) -> None:
-    client = request.client.host if request.client else "unknown"
+async def shared_limit(request: Request, action: str, maximum: int, *, principal: str | None = None) -> None:
+    client = principal or (request.client.host if request.client else "unknown")
     bucket = action + ":" + sha256(client.encode()).hexdigest()
     async with engine.begin() as db:
         row = (await db.execute(text("""

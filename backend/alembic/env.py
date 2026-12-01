@@ -12,7 +12,7 @@ from alembic import context
 from app.core.config import settings
 from app.db.base import Base
 from app.modules.auth.models import Users,UserSession
-from app.modules.interaction.models import Interaction
+from app.modules.interaction.models import Interaction, VoiceDraft
 from app.modules.followup.models import FollowUp
 from app.modules.hcp.models import HCP
 

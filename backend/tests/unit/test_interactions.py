@@ -1,19 +1,19 @@
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from fastapi.testclient import TestClient
 
-import pytest
-from fastapi import HTTPException
-
-from app.modules.interaction.service import InteractionService
+from app.main import app
 
 
-@pytest.mark.asyncio
-async def test_reassigned_interaction_cannot_receive_stale_audio_upload():
-    interactions = AsyncMock()
-    interactions.get_by_id.side_effect = [
-        SimpleNamespace(hcp_id=10), SimpleNamespace(hcp_id=20)
-    ]
-    service = InteractionService(interactions, AsyncMock())
-    with pytest.raises(HTTPException) as error:
-        await service.save_audio(1, 5, b"recording", "audio/wav")
-    assert error.value.status_code == 409
+def test_only_current_voice_routes_are_registered():
+    client = TestClient(app)
+    prefix = "/api/v1/interactions"
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "post" in paths[f"{prefix}/voice-drafts/{{draft_id}}/process"]
+    assert "post" in paths[f"{prefix}/voice-drafts/{{draft_id}}/approve"]
+    for method, path in (
+        ("POST", "/voice-preview"),
+        ("PUT", "/{record_id}/audio"),
+        ("POST", "/{record_id}/transcription"),
+    ):
+        assert prefix + path not in paths
+        response = client.request(method, prefix + path.replace("{record_id}", "1"))
+        assert response.status_code in (404, 405)

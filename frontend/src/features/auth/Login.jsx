@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { ArrowRight, Activity, ShieldCheck, Layers3 } from "lucide-react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { api, login, write } from "../../app/api";
 export default function Login() {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
@@ -9,7 +9,13 @@ export default function Login() {
   }, []);
   const [mode, setMode] = useState(token ? "reset" : "login"),
     [msg, message] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [showPassword, setShowPassword] = useState(false);
+  function changeMode(nextMode) {
+    setMode(nextMode);
+    setShowPassword(false);
+    message("");
+  }
   async function submit(e) {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -19,7 +25,7 @@ export default function Login() {
       if (mode === "login") await login(f.get("email"), f.get("password"));
       else if (mode === "register") {
         await write("auth/register", Object.fromEntries(f));
-        setMode("login");
+        changeMode("login");
         message("Account created. Sign in to continue.");
       }
       else if (mode === "forgot") {
@@ -31,7 +37,7 @@ export default function Login() {
           new_password: f.get("password"),
         });
         history.replaceState(null, "", "/");
-        setMode("login");
+        changeMode("login");
         message("Password updated. Sign in to continue.");
       }
     } catch (err) {
@@ -44,26 +50,16 @@ export default function Login() {
     <main className="login">
       <section className="brandpanel">
         <div className="brand">
-          <Layers3 /> Fieldwork
+          <span className="brand-mark" aria-hidden="true">SVR</span> SVR CRM
         </div>
-        <div>
-          <span className="eyebrow">HEALTHCARE CRM</span>
-          <h1>
-            Your field
-            <br />
-            workspace.
-          </h1>
-          <div className="pulse">
-            <Activity size={96} strokeWidth={1} />
-          </div>
-          <p>HCP relationships, interactions and follow-ups in one place.</p>
+        <div className="login-intro">
+          <h1>Relationship <span>CRM</span></h1>
+          <p>Work Smarter. Connect Better. Grow Faster.</p>
         </div>
-        <small>Fieldwork · Commercial Operations</small>
       </section>
       <section className="signin">
-        <form onSubmit={submit}>
-          <ShieldCheck size={32} />
-          <h2>
+        <form onSubmit={submit} aria-labelledby="sign-in-heading">
+          <h2 id="sign-in-heading">
             {mode === "register" ? "Create account" : mode === "login"
               ? "Welcome back"
               : mode === "forgot"
@@ -90,17 +86,34 @@ export default function Login() {
             </label>
           )}
           {mode !== "forgot" && (
-            <label>
-              Password
-              <input
-                name="password"
-                type="password"
-                autoComplete={
-                  mode === "login" ? "current-password" : "new-password"
-                }
-                required
-              />
-            </label>
+            <div className="login-password">
+              <div className="login-password-heading">
+                <label htmlFor="login-password">Password</label>
+                {mode === "login" && (
+                  <button type="button" className="link" disabled={busy} onClick={() => changeMode("forgot")}>
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <div className="password-input">
+                <input
+                  key={mode}
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete={mode === "login" ? "current-password" : "new-password"}
+                  required
+                />
+                <button
+                  type="button"
+                  className="password-visibility"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
           )}
           {msg && <p role="status">{msg}</p>}
           <button className="primary" disabled={busy}>
@@ -113,18 +126,18 @@ export default function Login() {
                   : "Save password"}{" "}
             <ArrowRight size={16} />
           </button>
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              setMode(mode === "login" ? "forgot" : "login");
-              message("");
-            }}
-          >
-            {mode === "login" ? "Forgot password?" : "Back to sign in"}
-          </button>
-          {signupEnabled && mode === "login" && <button type="button" className="link"
-            onClick={() => { setMode("register"); message(""); }}>Create account</button>}
+          {(mode !== "login" || signupEnabled) && (
+            <div className="signin-links">
+              <button
+                type="button"
+                className="link"
+                disabled={busy}
+                onClick={() => changeMode(mode === "login" ? "register" : "login")}
+              >
+                {mode === "login" ? "Create account" : "Back to sign in"}
+              </button>
+            </div>
+          )}
         </form>
       </section>
     </main>

@@ -835,6 +835,7 @@ async def test_get_all_users_returns_paginated_result():
     repository.get_all.assert_awaited_once_with(
         limit=10,
         offset=10,
+        filters=None,
     )
 
 

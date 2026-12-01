@@ -1,18 +1,28 @@
 import React, { useState, useEffect, useRef } from "react";
 import { api, write } from "../../app/api";
+import VoiceDraftReview from "./VoiceDraftReview";
+
 const MAX = 5 * 1024 * 1024;
-export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
+const root = "interactions/voice-drafts";
+
+export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, user, onBusyChange }) {
   const [consent, setConsent] = useState(false);
-  const [file, set] = useState(null),
-    [url, preview] = useState(""),
-    [msg, info] = useState(""),
-    [busy, loading] = useState(false),
-    [active, recording] = useState(false),
-    [words, text] = useState("");
+  const [draft, setDraft] = useState(null);
+  const [recent, setRecent] = useState([]);
+  const [file, set] = useState(null);
+  const [url, preview] = useState("");
+  const [msg, info] = useState("");
+  const [error, fail] = useState("");
+  const [busy, loading] = useState(false);
+  const [active, recording] = useState(false);
   const recorder = useRef(null);
   const mounted = useRef(false);
   const microphoneRequest = useRef(false);
   const stopTimer = useRef(null);
+  const requestId = useRef(null);
+  const path = draft ? root + "/" + draft.id : null;
+  const query = root + "?hcp_id=" + hcpId + (record ? "&interaction_id=" + record.id : "");
+
   useEffect(() => {
     if (!file) {
       preview("");
@@ -22,17 +32,28 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
     preview(u);
     return () => URL.revokeObjectURL(u);
   }, [file]);
+
   useEffect(() => {
     mounted.current = true;
+    const controller = new AbortController();
+    api(query, { signal: controller.signal }).then(setRecent).catch((e) => {
+      if (!controller.signal.aborted) fail(e.message);
+    });
     return () => {
       mounted.current = false;
+      controller.abort();
       clearTimeout(stopTimer.current);
       if (recorder.current) {
         recorder.current.onstop = null;
-        recorder.current.stream.getTracks().forEach((t) => t.stop());
+        recorder.current.stream.getTracks().forEach((track) => track.stop());
       }
     };
-  }, []);
+  }, [query]);
+
+  useEffect(() => {
+    onBusyChange?.(busy || active);
+  }, [busy, active, onBusyChange]);
+
   async function mic() {
     try {
       if (active) {
@@ -117,148 +138,183 @@ export default function AudioPanel({ record, onSave, hcpId, onPreview }) {
       recording(true);
       stopTimer.current = setTimeout(() => {
         if (r.state === "recording") r.stop();
-      }, 150000);
+      }, 145000);
     } catch (e) {
       info(e.message);
     } finally {
       microphoneRequest.current = false;
     }
   }
-  async function run(fn) {
+  async function run(operation, message = "") {
     loading(true);
-    info("");
+    info(message);
+    fail("");
     try {
-      await fn();
+      await operation();
     } catch (e) {
-      info(e.message);
+      if (mounted.current) {
+        fail(e.message);
+        info("");
+      }
     } finally {
-      loading(false);
+      if (mounted.current) loading(false);
     }
   }
-  const path = record && "interactions/" + record.id;
+
+  async function register() {
+    requestId.current ??= crypto.randomUUID();
+    setDraft(await write(root, {
+      request_id: requestId.current,
+      hcp_id: hcpId,
+      interaction_id: record?.id,
+      consent_confirmed: true,
+    }));
+    info("Consent recorded. Record a meeting or choose a file.");
+  }
+
+  async function refresh(id = draft.id, clearFile = false) {
+    const next = await api(root + "/" + id);
+    setDraft(next);
+    if (clearFile) set(null);
+    return next;
+  }
+
+  async function process() {
+    const body = new FormData();
+    body.append("file", file);
+    try {
+      setDraft(await api(path + "/process", { method: "POST", body }));
+      set(null);
+      info("Draft ready for review.");
+    } catch (error) {
+      await refresh().catch(() => {});
+      if (error.status === 503) throw new Error("The voice provider is unavailable. Check the backend configuration.");
+      if (error.status === 502) throw new Error("The voice provider could not finish processing. Retry with the same audio.");
+      throw error;
+    }
+  }
+
+  async function closeDraft(withdraw) {
+    await api(path + (withdraw ? "/consent" : "/reject"), {
+      method: withdraw ? "DELETE" : "POST",
+    });
+    set(null);
+    await refresh();
+    info(withdraw ? "Consent withdrawn." : "Draft rejected.");
+  }
+
+  async function approve() {
+    if (!window.confirm("Apply the reviewed interaction fields and selected follow-ups?")) return;
+    await run(async () => {
+      const result = await write(path + "/approve", { revision: draft.revision });
+      setDraft({ ...draft, status: "approved", result, transcript: null, proposal: null, baseline: null, review: null });
+      set(null);
+      info("Reviewed changes saved.");
+    }, "Applying approved changes…");
+  }
+
+  async function startAnother() {
+    setDraft(null);
+    set(null);
+    setConsent(false);
+    requestId.current = null;
+    setRecent(await api(query));
+  }
+
+  const acceptingAudio = ["consented", "processing", "failed"].includes(draft?.status);
+  const openDraft = acceptingAudio || draft?.status === "draft";
   return (
-    <section>
-      <h3>Voice notes</h3>
-      {onPreview && !hcpId && <p>Select an HCP to record or upload audio.</p>}
-      {onPreview && (
-        <label>
-          <input
-            type="checkbox"
-            checked={consent}
-            disabled={busy || active}
-            onChange={(e) => setConsent(e.target.checked)}
-          />
-          Consent obtained to record and send audio for transcription and
-          summarization.
-        </label>
-      )}
-      <input
-        aria-label="Choose audio"
-        type="file"
-        accept=".ogg,.wav"
-        disabled={active || busy || (onPreview && !hcpId)}
-        onChange={(e) => set(e.target.files[0])}
-      />
-      <div className="actions">
-        <button
-          type="button"
-          disabled={busy || (onPreview && (!hcpId || !consent) && !active)}
-          onClick={mic}
-        >
-          {active ? "Stop recording" : "Record audio"}
-        </button>
-        {onPreview && (
-          <button
-            disabled={
-              !hcpId || !consent || !file || busy || active || file.size > MAX
-            }
-            onClick={() =>
-              run(async () => {
-                const body = new FormData();
-                body.append("hcp_id", hcpId);
-                body.append("consent", "true");
-                body.append("file", file);
-                const draft = await api("interactions/voice-preview", {
-                  method: "POST",
-                  body,
-                });
-                if (!mounted.current) return;
-                onPreview(draft, file);
-                info(
-                  draft.summary_generated === false
-                    ? "Summary unavailable. Review the transcript and save it as notes."
-                    : "Review the transcript and summary before saving.",
-                );
-              })
-            }
-          >
-            {busy ? "Processing…" : "Summarize voice note"}
-          </button>
-        )}
-        {record && file && (
-          <button
-            disabled={busy || file.size > MAX}
-            onClick={() =>
-              confirm("Save this recording and replace any existing audio?") &&
-              run(async () => {
-                const body = new FormData();
-                body.append("file", file);
-                await api(path + "/audio", { method: "PUT", body });
-                info("Recording saved.");
-              })
-            }
-          >
-            Upload
-          </button>
-        )}
-        {record && (
-          <button
-            disabled={busy}
-            onClick={() =>
-              confirm("Send the saved recording to Groq for transcription?") &&
-              run(async () =>
-                text(
-                  (await api(path + "/transcription", { method: "POST" })).text,
-                ),
-              )
-            }
-          >
-            Transcribe saved audio
-          </button>
-        )}
-      </div>
-      {url && <audio controls src={url} />}{" "}
-      {file?.size > MAX && <p>Maximum recording size is 5 MiB.</p>}
-      {words && (
+    <section className="voice-workflow">
+      <h3>{record ? "Add audio to this interaction" : "Log an interaction from voice"}</h3>
+      {!draft && (
         <>
-          <label>
-            Review transcript
-            <textarea value={words} onChange={(e) => text(e.target.value)} />
+          {recent.length > 0 && (
+            <details open>
+              <summary>Recent voice drafts</summary>
+              <ul>
+                {recent.map((item) => (
+                  <li key={item.id}>
+                    <button type="button" disabled={busy}
+                      onClick={() => run(() => refresh(item.id, true))}>
+                      Draft #{item.id} · {item.status} · {new Date(item.consented_at).toLocaleString()}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <label className="voice-check">
+            <input type="checkbox" checked={consent} disabled={busy}
+              onChange={(event) => setConsent(event.target.checked)} />
+            The HCP agreed to recording and sending the audio to Groq for transcription and a CRM review draft.
           </label>
-          <button
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                onSave(
-                  await write(
-                    path,
-                    {
-                      notes: [record.notes, words].filter(Boolean).join("\n"),
-                      expected_updated_at: record.updated_at,
-                    },
-                    "PATCH",
-                  ),
-                );
-                text("");
-                info("Notes updated.");
-              })
-            }
-          >
-            Append to notes
+          <button type="button" disabled={!consent || busy} onClick={() => run(register, "Registering consent…")}>
+            Confirm doctor consent
           </button>
         </>
       )}
-      {msg && <p role="status">{msg}</p>}
+      {draft && (
+        <p>Draft #{draft.id} · {draft.status} · Consent {new Date(draft.consented_at).toLocaleString()}</p>
+      )}
+      {acceptingAudio && (
+        <>
+          <label>
+            Choose WAV or Ogg audio (5 MiB, 150 seconds maximum)
+            <input type="file" accept=".ogg,.wav" disabled={active || busy} key={draft.id}
+              onChange={(e) => set(e.target.files[0] || null)} />
+          </label>
+          <div className="actions">
+            <button type="button" disabled={busy} onClick={mic}>
+              {active ? "Stop recording" : "Record audio"}
+            </button>
+            <button type="button" disabled={!file || busy || active || !file.size || file.size > MAX}
+              onClick={() => run(process, "Transcribing audio and preparing the draft…")}>
+              {draft.status === "failed" || draft.status === "processing" ? "Retry processing" : "Process audio"}
+            </button>
+            <button type="button" disabled={busy || active} onClick={() => run(() => refresh())}>
+              Refresh status
+            </button>
+          </div>
+          {url && <audio controls src={url} />}
+          {file && (!file.size || file.size > MAX) && <p>Choose a nonempty recording up to 5 MiB.</p>}
+          {draft.status === "processing" && <p>After an interrupted request, refresh the draft before retrying with the same file.</p>}
+        </>
+      )}
+      {draft?.status === "draft" && (
+        <VoiceDraftReview
+          key={draft.id + ":" + draft.revision} draft={draft} user={user} busy={busy}
+          onReview={(review) => run(async () => {
+            setDraft(await write(path, review, "PATCH"));
+            info("Review saved. Approve to apply these changes.");
+          }, "Saving review…")}
+          onApprove={approve}
+        />
+      )}
+      {draft?.status === "approved" && (
+        <>
+          <p>Saved interaction #{draft.result.interaction_id}.</p>
+          {draft.result.followup_ids.length > 0 &&
+            <p>Saved follow-ups: {draft.result.followup_ids.map((id) => "#" + id).join(", ")}.</p>}
+          <button type="button" disabled={busy} onClick={() => run(() => onSave(draft.result))}>Open saved interaction</button>
+        </>
+      )}
+      {draft && (
+        <div className="actions">
+          {openDraft && <button type="button" disabled={busy || active}
+            onClick={() => window.confirm("Reject this draft and delete its transcript?") && run(() => closeDraft(false))}>
+            Reject draft
+          </button>}
+          {!draft.withdrawn_at && <button type="button" disabled={busy || active}
+            onClick={() => window.confirm("Withdraw consent and delete any remaining draft content?") && run(() => closeDraft(true))}>
+            Withdraw consent
+          </button>}
+          <button type="button" disabled={busy || active} onClick={() => run(startAnother)}>
+            {openDraft ? "Back to drafts" : "Start another draft"}
+          </button>
+        </div>
+      )}
+      {msg && <p role="status" aria-live="polite">{msg}</p>}
+      {error && <p role="alert">{error}</p>}
     </section>
   );
 }

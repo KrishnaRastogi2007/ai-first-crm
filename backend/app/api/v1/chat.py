@@ -47,7 +47,7 @@ async def chat(
 
     if not message:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            status_code=422,
             detail="Message cannot be empty.",
         )
 

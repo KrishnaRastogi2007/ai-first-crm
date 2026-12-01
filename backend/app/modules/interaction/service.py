@@ -1,7 +1,6 @@
 from fastapi import HTTPException
 from hashlib import sha256
 
-from app.integrations.storage import save_recording, load_recording
 from app.modules.hcp.repository import HCPRepository
 from app.modules.interaction.models import Interaction
 from app.modules.interaction.repository import InteractionRepository
@@ -59,7 +58,10 @@ class InteractionService:
                 omitted.add("details")
             if not interaction_data.followups:
                 omitted.add("followups")
-            digest = sha256(interaction_data.model_dump_json(exclude=omitted).encode()).hexdigest()
+            exclude = dict.fromkeys(omitted, True)
+            if interaction_data.details is not None:
+                exclude["details"] = {"voice_facts"}
+            digest = sha256(interaction_data.model_dump_json(exclude=exclude).encode()).hexdigest()
             previous = await self.repository.lock_request(key)
             if previous is not None:
                 if previous.request_hash != digest:
@@ -133,23 +135,3 @@ class InteractionService:
         for key, value in fields.items():
             setattr(current, key, value)
         return await self.repository.update(current)
-
-    async def save_audio(self, record_id: int, owner: int | None, content: bytes, mime: str):
-        record = await self.repository.get_by_id(record_id, user_id=owner)
-        if record is None:
-            raise HTTPException(404, "Interaction Not Found")
-        hcp_id = record.hcp_id
-        await self._require_accessible_hcp(hcp_id, owner)
-        record = await self.repository.get_by_id(record_id, user_id=owner, for_update=True)
-        if record is None or record.hcp_id != hcp_id:
-            raise HTTPException(409, "Interaction changed. Retry the upload")
-        await save_recording(self.repository.db, record_id, content, mime)
-
-    async def read_audio(self, record_id: int, owner: int | None):
-        record = await self.get_interaction_by_id(record_id, owner)
-        if record is None:
-            raise HTTPException(404, "Interaction Not Found")
-        row = await load_recording(self.repository.db, record_id)
-        if row is None:
-            raise HTTPException(404, "Recording not found")
-        return row

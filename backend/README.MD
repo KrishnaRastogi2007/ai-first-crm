@@ -13,8 +13,31 @@ The audit feed is available to admins only at `GET /api/v1/audit`. Use the last 
 
 For recovery email and follow-up reminders, configure authenticated SMTP over TLS and the HTTPS frontend reset URL. The reset page receives its token in the URL fragment and submits it to `POST /api/v1/auth/reset-password`. Password reset requests enter a PostgreSQL queue. Start the mail worker with both Compose profiles enabled (`--profile app --profile mail`). Email delivery is at least once; a worker interruption after SMTP accepts mail can cause a duplicate reminder.
 
-Upload WAV or Ogg recordings of up to 5 MiB with `PUT /api/v1/interactions/{id}/audio` as multipart field `file`. The API limits the full request body to 6 MiB, including multipart overhead. PostgreSQL stores the recording. An explicit `POST /api/v1/interactions/{id}/transcription` sends it to Groq. Configure `GROQ_API_KEY` for transcription and chat.
+## Voice-to-CRM workflow
 
-To generate meeting summaries automatically, enable the app and summaries Compose profiles and configure Groq. New or edited meetings with notes are queued. The worker sends the subject and notes to Groq. Authorized interaction responses include `meeting_summary` after processing. Enabling the worker processes queued meetings.
+Set `GROQ_API_KEY` and `GROQ_MODEL` on the backend. Voice transcription uses the existing `whisper-large-v3` integration. The review extraction uses the configured chat model. `GROQ_TIMEOUT_SECONDS` and `GROQ_MAX_RETRIES` use the same defaults as chat. A processing request has an overall 95-second deadline and can be attempted up to three times with the same audio. In production it is limited to six requests per minute per authenticated operator.
+
+From `backend`, run `python -m alembic upgrade head` against the configured PostgreSQL and start the API with `python -m uvicorn app.main:app --reload` for local development. For the container-based local stack, use the Compose app profile described above. From `frontend`, run `npm ci` and `npm run dev`. The dev proxy sends `/api/v1/` to port 8000. Production must route that prefix to the API and serve the UI over HTTPS for microphone access.
+
+Open **Interactions → New interaction**, select an HCP and confirm the consent attestation before recording or uploading. For an existing record use **Interactions → Voice log**. Upload PCM WAV or single-stream Ogg Opus/Vorbis files up to 5 MiB and 150 seconds. Review transcript evidence, confirm the meeting date and time, select changed fields and decide which follow-ups to create or update. New follow-ups need a confirmed assignee and due date. Select **Save review**, then **Approve and apply**. Exact matches against active, accessible follow-ups are blocked during approval. Possible matches are shown for review.
+
+The following routes use the base path `/api/v1/interactions/voice-drafts` and an authenticated account.
+
+| Method and suffix | Purpose |
+| --- | --- |
+| `POST` base path | Record consent and open a draft. Provide `hcp_id`, optional `interaction_id`, unique UUID `request_id` and `consent_confirmed: true`. Retry with the same UUID. |
+| `GET` base path with `?hcp_id=…` | List up to 20 draft receipts. Pass `interaction_id` for existing-record drafts and the final ID as `before` to page backward. |
+| `POST /{id}/process` | Upload one multipart field named `file` and process it. If a request is interrupted, check the draft before retrying the same file. An unfinished lease can be retried after two minutes. |
+| `GET /{id}` | Read the current status, private transcript, evidence, baseline and saved review. |
+| `PATCH /{id}` | Save a review with `revision`, selected `interaction` fields and selected `followups`. |
+| `POST /{id}/approve` | Apply the saved review for the supplied `revision` in one transaction. Repeating the approved revision returns the same receipt. |
+| `POST /{id}/reject` | Reject and clear draft contents. |
+| `DELETE /{id}/consent` | Withdraw consent. The recording owner or an administrator can use this route. |
+
+Use the voice draft routes above for recording and transcription. The legacy audio table is retained for historical recordings. The new workflow consumes the uploaded bytes for processing and does not retain an audio archive. Unapproved transcripts and review data expire after 24 hours, with expired contents purged by the API's retention task. Approval, rejection and withdrawal clear private draft contents immediately. Approved CRM fields and non-content audit metadata follow the regular CRM retention policy. Withdrawal blocks further processing and approval but cannot recall data already sent to Groq or automatically undo previously approved CRM changes. PostgreSQL backups and [Groq Data Controls](https://console.groq.com/docs/your-data) have separate retention settings. Production operators should verify both before accepting real HCP audio.
+
+Migration `f8613eab740a` enables row-level security on `voice_drafts` without public policies. The FastAPI database connection requires a trusted role with the required table access. With Supabase, keep database credentials server-side and do not add an anonymous or browser policy for voice drafts.
+
+To generate meeting summaries automatically for the manual workflow, enable the app and summaries Compose profiles and configure Groq. Ordinary meeting edits and creates with notes are queued. The worker sends the subject and notes to Groq. The voice approval transaction preserves the reviewed `meeting_summary` and bypasses the summary queue.
 
 Run `python -m pytest` for unit tests. With Docker and PowerShell 7 available, run `pwsh -File tests/verify_postgres.ps1` in a configured backend environment to additionally verify migration, PostgreSQL concurrency, API behavior and backup/restore using disposable databases.

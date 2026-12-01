@@ -36,6 +36,9 @@ class GroqLLMClient:
         self,
         prompt: str,
         system_prompt: str | None = None,
+        *,
+        json_object: bool = False,
+        max_tokens: int | None = None,
     ) -> str:
         """Generate a text response without blocking the event loop."""
 
@@ -51,8 +54,14 @@ class GroqLLMClient:
 
         client = self._get_client()
 
+        options = {}
+        if json_object:
+            options["response_format"] = {"type": "json_object"}
+        if max_tokens is not None:
+            options["max_tokens"] = max_tokens
+
         try:
-            response = await client.ainvoke(messages)
+            response = await client.ainvoke(messages, **options)
         except Exception as exc:
             # Do not log prompts, API keys, or raw provider error details.
             logger.warning(

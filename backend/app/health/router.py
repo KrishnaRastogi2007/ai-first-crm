@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.db.database import engine
 
 router = APIRouter(tags=["Health"])
+READINESS_TIMEOUT_SECONDS = 5
 
 
 @lru_cache
@@ -32,7 +33,7 @@ async def health_check() -> dict[str, str]:
 async def readiness_check() -> dict[str, str]:
     """Check whether the database is available."""
     try:
-        async with asyncio.timeout(2):
+        async with asyncio.timeout(READINESS_TIMEOUT_SECONDS):
             async with engine.connect() as connection:
                 database_name = await connection.scalar(text("SELECT current_database()"))
                 revisions = await connection.scalars(text("SELECT version_num FROM alembic_version"))

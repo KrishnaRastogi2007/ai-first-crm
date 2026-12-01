@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import re
 
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
@@ -6,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.modules.auth.models import Users, UserSession
+from app.modules.auth.schemas import UserSearch
 
 USER_ROLE_CHANGE_LOCK = 0x43524D01
 
@@ -14,9 +16,27 @@ class UserRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_all(self, limit: int, offset: int):
+    async def get_all(self, limit: int, offset: int, filters: UserSearch | None = None):
+        conditions = []
+        if filters is not None:
+            for field in ("name", "email"):
+                value = (getattr(filters, field) or "").strip()
+                if value:
+                    conditions.append(getattr(Users, field).icontains(value, autoescape=True))
+            if filters.phone is not None:
+                digits = re.sub(r"[^0-9]", "", filters.phone)
+                saved_digits = func.regexp_replace(Users.phone, "[^0-9]", "", "g")
+                conditions.append(saved_digits.contains(digits, autoescape=True))
+            if filters.user_id is not None:
+                conditions.append(Users.id == filters.user_id)
+            if filters.role is not None:
+                conditions.append(Users.role == filters.role.value)
+            if filters.is_active is not None:
+                conditions.append(Users.is_active.is_(filters.is_active))
+
         result = await self.db.execute(
             select(Users)
+            .where(*conditions)
             .order_by(Users.id)
             .offset(offset)
             .limit(limit)
@@ -25,7 +45,7 @@ class UserRepository:
         items = result.scalars().all()
 
         count_result = await self.db.execute(
-            select(func.count()).select_from(Users)
+            select(func.count()).select_from(Users).where(*conditions)
         )
 
         total = count_result.scalar_one()

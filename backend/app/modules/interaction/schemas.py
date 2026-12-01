@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 InteractionType = Annotated[
     Literal["meeting", "call", "email", "visit", "video_call", "other"],
@@ -12,9 +12,28 @@ InteractionType = Annotated[
 ShortText = Annotated[str, Field(min_length=1, max_length=200)]
 
 
+def clean_voice_text(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("Text must not contain null characters")
+    return value
+
+
+VoiceFactKind = Literal[
+    "discussion", "product", "product_discussion", "product_feedback", "product_concern",
+    "product_question", "product_interest", "objection", "positive_feedback", "open_question",
+    "representative_commitment", "hcp_commitment", "outcome",
+]
+
+
+class VoiceFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    kind: VoiceFactKind
+    text: Annotated[str, Field(min_length=1, max_length=500), AfterValidator(clean_voice_text)]
+
+
 class DistributedSample(BaseModel):
     name: ShortText
-    quantity: int = Field(gt=0, le=10000)
+    quantity: int | None = Field(gt=0, le=10000)
 
 
 class InteractionDetails(BaseModel):
@@ -27,6 +46,7 @@ class InteractionDetails(BaseModel):
     outcomes: str = Field(default="", max_length=12000)
     transcript: str = Field(default="", max_length=64000)
     voice_consent: bool = False
+    voice_facts: list[VoiceFact] | None = Field(default=None, max_length=40)
 
     @model_validator(mode="after")
     def require_voice_consent(self):
@@ -49,6 +69,14 @@ class InteractionCreate(BaseModel):
     interaction_date: AwareDatetime | None = None
     details: InteractionDetails | None = None
     followups: list[PlannedAction] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def require_voice_workflow(self):
+        if self.details and (self.details.transcript or self.details.voice_consent or self.details.voice_facts):
+            raise ValueError("Use an approved voice draft to save voice data")
+        if self.details and any(sample.quantity is None for sample in self.details.samples):
+            raise ValueError("Provide a quantity for each manually entered sample")
+        return self
 
 
 class InteractionResponse(BaseModel):

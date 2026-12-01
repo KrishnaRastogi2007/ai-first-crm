@@ -14,7 +14,7 @@ from app.core.security import (
 )
 from app.modules.auth.models import UserSession, Users
 from app.modules.auth.repository import UserRepository
-from app.modules.auth.schemas import UserCreate, UserRole
+from app.modules.auth.schemas import UserCreate, UserRole, UserSearch
 
 # Generated with the same Argon2 settings used for new accounts.
 DUMMY_PASSWORD_HASH = (
@@ -68,12 +68,13 @@ class UserService:
     def __init__(self, repository: UserRepository):
         self.repository = repository
 
-    async def get_all_users(self, page: int, limit: int):
+    async def get_all_users(self, page: int, limit: int, filters: UserSearch | None = None):
         offset = (page - 1) * limit
 
         items, total = await self.repository.get_all(
             limit=limit,
             offset=offset,
+            filters=filters,
         )
 
         pages = (total + limit - 1) // limit

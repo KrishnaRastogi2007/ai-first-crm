@@ -1,18 +1,20 @@
 import asyncio
 from sqlalchemy import func, select
 from app.core.config import settings
-from pydantic import EmailStr, Field
+from pydantic import EmailStr, Field, field_validator
 from pydantic_settings import BaseSettings
 from app.core.security import hash_password
 from app.db.database import SessionLocal
 from app.modules.auth.models import Users
+from app.modules.auth.schemas import validate_password_rules
 
 
 class BootstrapSettings(BaseSettings):
     model_config = settings.model_config
     INITIAL_ADMIN_NAME: str = Field(min_length=1)
     INITIAL_ADMIN_EMAIL: EmailStr
-    INITIAL_ADMIN_PASSWORD: str = Field(min_length=12)
+    INITIAL_ADMIN_PASSWORD: str = Field(min_length=12, max_length=80)
+    validate_password = field_validator("INITIAL_ADMIN_PASSWORD")(validate_password_rules)
 
 
 async def create_admin():

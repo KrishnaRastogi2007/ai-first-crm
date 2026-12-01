@@ -1,3 +1,6 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.api.middleware.request_id import RequestIDMiddleware
@@ -8,12 +11,26 @@ from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.health.router import router as health_router
+from app.workers.voice_retention import purge_expired_voice_data
 
 setup_logging(development=settings.APP_ENV == "development")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    cleanup = asyncio.create_task(purge_expired_voice_data())
+    try:
+        yield
+    finally:
+        cleanup.cancel()
+        with suppress(asyncio.CancelledError):
+            await cleanup
+
 
 app = FastAPI(
     title=settings.APP_NAME,
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 # Leave room for multipart headers around a 5 MiB recording.
@@ -41,3 +58,4 @@ def root():
         "environment": settings.APP_ENV,
     }
 # npm.cmd run dev
+# uvicorn app.main:app --reload

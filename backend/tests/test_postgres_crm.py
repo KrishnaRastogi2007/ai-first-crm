@@ -14,7 +14,37 @@ from app.core.security import hash_password
 from app.db.database import get_db
 from app.main import app
 from app.modules.auth.models import Users
+from app.modules.hcp.models import HCP
+from app.modules.hcp.repository import HCPRepository
 from app.agents.hcp_agent.tool_registry import get_hcp_tools
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv("CRM_TEST_DATABASE_URL"), reason="requires isolated PostgreSQL")
+async def test_hcp_search_matches_wildcards_as_literal_characters():
+    engine = create_async_engine(os.environ["CRM_TEST_DATABASE_URL"])
+    try:
+        async with async_sessionmaker(engine)() as db:
+            actual = HCP(name="Dr Mira_01", specialty="Heart%Care",
+                         email="mira_test@example.org", organization="Ridge_Clinic")
+            similar = HCP(name="Dr MiraA01", specialty="Heart and Care",
+                          email="mirabtest@example.org", organization="RidgeAClinic")
+            db.add_all([actual, similar])
+            await db.flush()
+            repository = HCPRepository(db)
+            for filters in (
+                {"keyword": "%"},
+                {"name": "mira_"},
+                {"specialty": "HEART%"},
+                {"email": "mira_"},
+                {"email": " MIRA_TEST@EXAMPLE.ORG ", "email_exact": True},
+                {"organization": "ridge_"},
+                {"organization": "RIDGE_CLINIC", "organization_exact": True},
+            ):
+                rows, total = await repository.search_hcps(limit=20, offset=0, **filters)
+                assert ([row.id for row in rows], total) == ([actual.id], 1), filters
+    finally:
+        await engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -33,9 +63,9 @@ async def test_crm_write_and_audit(monkeypatch):
     try:
         async with sessions.begin() as db:
             admin = Users(name="Admin", email=email, password_hash=await hash_password(password), role="admin")
-            rep = Users(name="Rep", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
-                        role="field_representative")
-            manager = Users(name="Manager", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
+            rep = Users(name="Rep_Sales", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
+                        role="field_representative", phone="+91 (98765) 43210")
+            manager = Users(name="RepASales", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
                             role="sales_manager")
             compliance = Users(name="Compliance", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
                                role="compliance_officer")
@@ -49,12 +79,30 @@ async def test_crm_write_and_audit(monkeypatch):
             tokens = login.json()
             client.headers["Authorization"] = f"Bearer {tokens['access_token']}"
             assert (await client.get("users")).status_code == 200
+            for filters in (
+                {"name": "REP_"},
+                {"email": rep.email[:20].upper()},
+                {"phone": "98765-43210"},
+                {"user_id": rep.id},
+                {"name": "rep", "role": "field_representative", "is_active": "true"},
+            ):
+                found = await client.get("users", params={**filters, "limit": 1})
+                assert found.status_code == 200, found.text
+                payload = found.json()
+                assert [item["id"] for item in payload["items"]] == [rep.id]
+                assert payload["total"] == payload["pages"] == 1
+            empty_page = await client.get("users", params={"name": "REP_", "page": 2, "limit": 1})
+            assert empty_page.json()["items"] == [] and empty_page.json()["total"] == 1
+            for filters in ({"phone": "---"}, {"user_id": 0}, {"role": "invalid"}):
+                assert (await client.get("users", params=filters)).status_code == 422
             for member, users_status, hcps_status in ((manager, 200, 200), (compliance, 403, 403)):
                 role_login = await client.post("auth/login", data={"username": member.email, "password": password})
                 assert role_login.status_code == 200
                 headers = {"Authorization": f"Bearer {role_login.json()['access_token']}"}
                 assert (await client.get("users/me", headers=headers)).status_code == 200
                 assert (await client.get("users", headers=headers)).status_code == users_status
+                for filters in ({"name": "rep"}, {"is_active": "false"}):
+                    assert (await client.get("users", headers=headers, params=filters)).status_code == 403
                 assert (await client.get("hcps", headers=headers)).status_code == hcps_status
                 assert (await client.get("audit", headers=headers)).status_code == 403
             logout = await client.post("auth/logout", json={"refresh_token": tokens["refresh_token"]})
@@ -69,8 +117,21 @@ async def test_crm_write_and_audit(monkeypatch):
             rep_login = {"username": rep.email, "password": password}
             rep_tokens = (await client.post("auth/login", data=rep_login)).json()
             assert (await client.post(f"users/{rep.id}/deactivate")).status_code == 204
+            inactive = await client.get("users", params={"user_id": rep.id, "is_active": "false"})
+            assert inactive.status_code == 200 and inactive.json()["total"] == 1
+            assert [item["id"] for item in inactive.json()["items"]] == [rep.id]
+            active = await client.get("users", params={"user_id": rep.id, "is_active": "true"})
+            assert active.status_code == 200 and active.json()["total"] == 0
+            inactive_only = await client.get("users", params={"is_active": "false"})
+            assert inactive_only.status_code == 200
+            assert any(item["id"] == rep.id for item in inactive_only.json()["items"])
+            assert all(item["is_active"] is False for item in inactive_only.json()["items"])
             assert (await client.post("auth/login", data=rep_login)).status_code == 401
             assert (await client.post(f"users/{rep.id}/activate")).status_code == 204
+            active = await client.get("users", params={"user_id": rep.id, "is_active": "true"})
+            assert active.status_code == 200 and active.json()["total"] == 1
+            inactive = await client.get("users", params={"user_id": rep.id, "is_active": "false"})
+            assert inactive.status_code == 200 and inactive.json()["total"] == 0
             assert (await client.get("users/me", headers={
                 "Authorization": f"Bearer {rep_tokens['access_token']}",
             })).status_code == 401
@@ -209,14 +270,6 @@ async def test_crm_write_and_audit(monkeypatch):
             current_session = next(session for session in (await client.get("users/me/sessions")).json()
                                    if session["is_current"])
             assert current_session["last_used_at"] is not None
-            upload = await client.put(f"interactions/{iid}/audio", files={
-                "file": ("voice.wav", b"RIFF" + bytes(4) + b"WAVEfmt " + bytes(32), "audio/wav")
-            })
-            assert upload.status_code == 200
-            wrong_mime = await client.put(f"interactions/{iid}/audio", files={
-                "file": ("voice.wav", b"RIFF" + bytes(4) + b"WAVE", "text/html")
-            })
-            assert wrong_mime.status_code == 415
 
             from app.api.v1 import recovery
             monkeypatch.setattr(recovery.settings, "SMTP_HOST", "mail.test")
@@ -240,36 +293,13 @@ async def test_crm_write_and_audit(monkeypatch):
             monkeypatch.setattr(tasks, "send_mail", deliver)
             assert await tasks.send_due_reminder()
             assert not await tasks.send_due_reminder()
-            from app.api.v1 import audio
-            monkeypatch.setattr(audio, "transcribe", AsyncMock(return_value="Synthetic transcript"))
-            monkeypatch.setattr(audio, "summarize_notes", AsyncMock(return_value="Reviewed summary"))
-            wav = {"file": ("visit.wav", b"RIFF" + bytes(4) + b"WAVE" + bytes(16), "audio/wav")}
-            preview = await client.post("interactions/voice-preview", files=wav,
-                                        data={"hcp_id": hid, "consent": "false"})
-            assert preview.status_code == 422
-            preview = await client.post("interactions/voice-preview", files=wav,
-                                        data={"hcp_id": hid, "consent": "true"})
-            assert preview.json()["summary"] == "Reviewed summary"
-            with monkeypatch.context() as failed_summary:
-                from app.integrations.llm import LLMProviderError
-                failed_summary.setattr(audio, "summarize_notes",
-                                       AsyncMock(side_effect=LLMProviderError("Unavailable")))
-                fallback = await client.post("interactions/voice-preview", files=wav,
-                                             data={"hcp_id": hid, "consent": "true"})
-                assert fallback.status_code == 200
-                assert fallback.json() == {"transcript": "Synthetic transcript",
-                                           "summary": "Synthetic transcript", "summary_generated": False}
-            visit = {**data, "notes": preview.json()["summary"], "details": {
-                "materials": ["Visit guide"], "voice_consent": True, "transcript": preview.json()["transcript"],
+            visit = {**data, "notes": "Manual visit summary", "details": {
+                "materials": ["Visit guide"],
                 "samples": [{"name":"Demo", "quantity":2}]},
                 "followups":[{"notes":"Send guide","due_date":due_date}]}
             visit_key = {"Idempotency-Key": str(uuid4())}
             saved = await client.post("interactions", json=visit, headers=visit_key)
             assert saved.status_code == 200
-            saved_id = saved.json()["id"]
-            assert (await client.put(f"interactions/{saved_id}/audio", files=wav)).status_code == 200
-            transcription = await client.post(f"interactions/{saved_id}/transcription")
-            assert transcription.json() == {"text": "Synthetic transcript"}
             replay = await client.post("interactions", json=visit, headers=visit_key)
             assert saved.json()["id"] == replay.json()["id"]
             assert (await client.get("interactions/catalog/materials?query=guide")).json() == ["Visit guide"]

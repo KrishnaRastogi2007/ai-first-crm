@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { Sparkles, Send } from "lucide-react";
+import { Send } from "lucide-react";
 import { write } from "../../app/api";
 export default function ChatPanel({ context }) {
   const [items, set] = useState([]),
@@ -41,13 +41,12 @@ export default function ChatPanel({ context }) {
     <>
       <h1>AI assistant</h1>
       <section className="card">
-        <Sparkles />
         <p>Search HCPs, review interactions or schedule a follow-up.</p>
         {items.map((m, i) => (
           <article key={i}>
             <b>You</b>
             <p>{m.prompt}</p>
-            <b>Fieldwork assistant</b>
+            <b>SVR CRM assistant</b>
             <p>{m.reply}</p>
           </article>
         ))}
