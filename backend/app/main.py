@@ -11,6 +11,8 @@ from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.health.router import router as health_router
+from app.integrations.mail import mail_is_configured
+from app.workers.tasks import run as run_mail_worker
 from app.workers.voice_retention import purge_expired_voice_data
 
 setup_logging(development=settings.APP_ENV == "development")
@@ -18,13 +20,17 @@ setup_logging(development=settings.APP_ENV == "development")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    cleanup = asyncio.create_task(purge_expired_voice_data())
+    workers = [asyncio.create_task(purge_expired_voice_data())]
+    if settings.MAIL_WORKER_IN_API and mail_is_configured():
+        workers.append(asyncio.create_task(run_mail_worker()))
     try:
         yield
     finally:
-        cleanup.cancel()
-        with suppress(asyncio.CancelledError):
-            await cleanup
+        for worker in workers:
+            worker.cancel()
+        for worker in workers:
+            with suppress(asyncio.CancelledError):
+                await worker
 
 
 app = FastAPI(

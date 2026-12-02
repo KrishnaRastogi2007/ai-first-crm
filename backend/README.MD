@@ -13,7 +13,7 @@ The audit feed is available to admins only at `GET /api/v1/audit`. Use the last 
 
 Recovery emails and follow-up reminders use the Brevo HTTPS API. Set `BREVO_API_KEY`, `MAIL_FROM` (a verified Brevo sender), and `PASSWORD_RESET_URL` (the public HTTPS frontend reset URL) on the API service and mail worker. Keep the key in backend secrets. The reset page receives the token in the URL fragment and submits it to `POST /api/v1/auth/reset-password`.
 
-Password reset requests enter a PostgreSQL queue. Start the mail worker with both Compose profiles enabled (`--profile app --profile mail`) or run `python -m app.workers.tasks` against the same PostgreSQL database as the API. Email delivery is at least once. If the worker stops after Brevo accepts a message, retrying can send a duplicate.
+Password reset requests enter a PostgreSQL queue. With Brevo configured, the API starts a mail worker by default and polls the queue every 15 seconds when idle. This worker only runs while the API process is up. For a dedicated, always-on worker, set `MAIL_WORKER_IN_API=false` on the API service and run `python -m app.workers.tasks` against the same PostgreSQL database. With Compose, set that flag and enable both profiles (`--profile app --profile mail`). Email delivery is at least once. If the worker stops after Brevo accepts a message, retrying can send a duplicate.
 
 ## Voice-to-CRM workflow
 

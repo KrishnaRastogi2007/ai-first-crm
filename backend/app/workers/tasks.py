@@ -1,4 +1,4 @@
-"""Run due follow-up email reminders with python -m app.workers.tasks."""
+"""Process queued password resets and follow-up reminders."""
 import asyncio
 import logging
 import secrets
@@ -11,6 +11,8 @@ from app.core.config import settings
 from app.db.database import SessionLocal
 from app.integrations.mail import mail_is_configured, send_mail
 
+logger = logging.getLogger(__name__)
+
 
 async def send_due_reminder() -> bool:
     async with SessionLocal.begin() as db:
@@ -20,7 +22,7 @@ async def send_due_reminder() -> bool:
         try:
             await send_mail(row.email, "CRM follow-up due", f"Follow-up #{row.id} is due. Open the CRM for details.")
         except Exception as error:
-            logging.warning("Reminder %s deferred (%s)", row.id, type(error).__name__)
+            logger.warning("Reminder %s deferred (%s)", row.id, type(error).__name__)
             await defer_reminder(db, row.id)
             return True
         await complete_reminder(db, row.id)
@@ -45,7 +47,7 @@ async def send_reset_email() -> bool:
                 await send_mail(user.email, "Reset your CRM password",
                                 f"Open this link within 20 minutes to reset your password.\n\n{url}")
             except Exception as error:
-                logging.warning("Password reset email deferred (%s)", type(error).__name__)
+                logger.warning("Password reset email deferred (%s)", type(error).__name__)
                 await db.execute(text("UPDATE reset_mail_jobs SET available_at=now()+interval '1 minute' WHERE user_id=:uid"), {"uid": job.user_id})
                 return True
             await repository.save_reset_token(user, sha256(token.encode()).hexdigest())
@@ -56,14 +58,15 @@ async def send_reset_email() -> bool:
 async def run():
     if not mail_is_configured():
         raise RuntimeError("Configure BREVO_API_KEY and MAIL_FROM")
+    logger.info("Brevo mail worker started")
     while True:
         try:
             processed_reset = await send_reset_email()
             if await send_due_reminder() or processed_reset:
                 continue
         except Exception as error:
-            logging.error("Reminder delivery failed (%s)", type(error).__name__)
-        await asyncio.sleep(60)
+            logger.error("Mail queue processing failed (%s)", type(error).__name__)
+        await asyncio.sleep(15)
 
 
 if __name__ == "__main__":

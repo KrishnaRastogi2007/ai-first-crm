@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     BREVO_API_KEY: SecretStr = SecretStr("")
     MAIL_FROM: str = ""
     PASSWORD_RESET_URL: str = ""
+    MAIL_WORKER_IN_API: bool = True
     API_BASE_URL: str = Field(min_length=1)
 
     DATABASE_URL: str = Field(min_length=1)
