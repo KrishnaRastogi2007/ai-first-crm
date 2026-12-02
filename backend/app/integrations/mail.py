@@ -1,6 +1,10 @@
+import logging
+
 import httpx
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 def mail_is_configured() -> bool:
@@ -22,5 +26,10 @@ async def send_mail(recipient: str, subject: str, body: str) -> None:
                 "subject": subject,
                 "textContent": body,
             },
+        )
+        logger.log(
+            logging.INFO if response.is_success else logging.WARNING,
+            "Brevo API status: %s",
+            response.status_code,
         )
         response.raise_for_status()
