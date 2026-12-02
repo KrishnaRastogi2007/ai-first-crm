@@ -24,6 +24,18 @@ export default function Login() {
     try {
       if (mode === "login") await login(f.get("email"), f.get("password"));
       else if (mode === "register") {
+        const email = f.get("email").toLowerCase();
+        const username = email.split("@")[0];
+        if (username.startsWith("gmail.com") || !email.endsWith("@gmail.com")) {
+          message("Check the Gmail username and put @gmail.com at the end.");
+          return;
+        }
+        if (username.length < 6 || username.length > 30 ||
+          !/^[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(username) ||
+          ["abuse", "postmaster"].includes(username.replaceAll(".", ""))) {
+          message("Use a Gmail username with 6 to 30 letters, digits, or single dots between them.");
+          return;
+        }
         await write("auth/register", Object.fromEntries(f));
         changeMode("login");
         message("Account created. Sign in to continue.");
@@ -67,7 +79,7 @@ export default function Login() {
                 : "Reset password"}
           </h2>
           <p>
-            {mode === "register" ? "Register with your work email." : mode === "login"
+            {mode === "register" ? "Register with your Gmail address." : mode === "login"
               ? "Sign in with your work account."
               : mode === "forgot"
                 ? "Enter the email associated with your account."
@@ -76,7 +88,7 @@ export default function Login() {
           {mode === "register" && <label>Full name<input name="name" maxLength={100} required /></label>}
           {mode !== "reset" && (
             <label>
-              Work email
+              {mode === "register" ? "Gmail address" : "Email address"}
               <input
                 name="email"
                 type="email"
@@ -87,10 +99,10 @@ export default function Login() {
           )}
           {mode === "register" && (
             <label>
-              Phone number with country code
+              Phone number
               <input name="phone" type="tel" autoComplete="tel"
                 aria-describedby="signup-phone-hint" maxLength={32} required />
-              <small id="signup-phone-hint">Include your country code, for example +91 98765 43210.</small>
+              <small id="signup-phone-hint">For India, enter 10 digits. For other countries, include + and the country code.</small>
             </label>
           )}
           {mode !== "forgot" && (

@@ -147,7 +147,7 @@ async def test_crm_write_and_audit(monkeypatch):
             })).status_code == 403
             hcp_fields = {"name": "Test", "specialty": "Cardiology", "phone": "1234567890"}
             assert (await client.post("hcps", json=hcp_fields)).status_code == 422
-            for invalid_email in ("invalid@", "doctor@example.org", "doctor@gmail.com.example.org"):
+            for invalid_email in ("invalid@", "doctor@example.org", "doctor@gmail.com.example.org", "gmail.comraju@gmail.com"):
                 invalid = await client.post("hcps", json={**hcp_fields, "email": invalid_email})
                 assert invalid.status_code == 422
             hcp = await client.post("hcps", json={**hcp_fields, "email": "doctor@GMAIL.COM"})
@@ -174,7 +174,7 @@ async def test_crm_write_and_audit(monkeypatch):
             assert (await client.put(f"hcps/{hid}", json={**hcp_fields, "email": "doctor@example.org"})).status_code == 422
             edited = await client.patch(f"hcps/{hid}", json={"specialty": "Neurology"})
             assert edited.status_code == 200
-            assert edited.json()["phone"] == "1234567890"
+            assert edited.json()["phone"] == "+911234567890"
             page = (await client.get("hcps", params={"limit": 1})).json()
             assert page["page"] == 1 and page["limit"] == 1 and len(page["items"]) == 1
             assigned = await client.patch(f"hcps/{hid}/assignment", json={"assigned_to": rep.id})
@@ -314,7 +314,7 @@ async def test_crm_write_and_audit(monkeypatch):
                 production.setattr(recovery.settings, "APP_ENV", "production")
                 production.setattr(recovery.settings, "ALLOW_PUBLIC_REGISTRATION", None)
                 blocked_signup = await client.post("auth/register", json={
-                    "email": "signup@example.org", "password": "Registration123!", "name": "Signup",
+                    "email": "signup@gmail.com", "password": "Registration123!", "name": "Signup",
                     "phone": "+919876543210",
                 })
                 assert blocked_signup.status_code == 403

@@ -41,8 +41,10 @@ def normalize_user_phone(value: str) -> str:
     if not isinstance(value, str) or len(value) > 32:
         raise ValueError("Enter a phone number with a country code, such as +91 98765 43210")
     phone = re.sub(r"[ ()-]", "", value.strip())
+    if re.fullmatch(r"[0-9]{10}", phone):
+        phone = "+91" + phone
     if not re.fullmatch(r"\+[1-9][0-9]{6,14}", phone):
-        raise ValueError("Enter + and a country code, with 7 to 15 digits in total")
+        raise ValueError("Enter a 10-digit Indian number or include + and the country code")
     return phone
 
 
@@ -69,8 +71,15 @@ class UserCreate(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         email = value.lower()
-        if len(email) > 150:
-            raise ValueError("Email must be at most 150 characters")
+        username, domain = email.rsplit("@", 1)
+        if domain != "gmail.com":
+            raise ValueError("Enter a Gmail address ending in @gmail.com")
+        if username.startswith("gmail.com"):
+            raise ValueError("Check the Gmail username. It starts with gmail.com")
+        if (not 6 <= len(username) <= 30
+                or not re.fullmatch(r"[a-z0-9]+(?:\.[a-z0-9]+)*", username)
+                or username.replace(".", "") in {"abuse", "postmaster"}):
+            raise ValueError("Use a Gmail username with 6 to 30 letters, digits, or single dots between them")
         return email
 
     @field_validator("password")

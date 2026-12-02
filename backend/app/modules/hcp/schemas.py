@@ -1,17 +1,32 @@
+import re
 from typing import Annotated
 from unicodedata import category
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, EmailStr, Field
 
 
 def require_gmail_address(value: str) -> str:
-    if value.rsplit("@", 1)[-1].lower() != "gmail.com":
+    username, domain = value.lower().rsplit("@", 1)
+    if domain != "gmail.com":
         raise ValueError("Enter an email address ending in @gmail.com")
+    if username.startswith("gmail.com"):
+        raise ValueError("Check the Gmail username. It starts with gmail.com")
     return value
 
 
+def normalize_hcp_phone(value: str) -> str:
+    if not isinstance(value, str) or len(value) > 32:
+        raise ValueError("Enter a 10-digit Indian number or an international number with + and country code")
+    phone = re.sub(r"[ ()-]", "", value.strip())
+    if re.fullmatch(r"[0-9]{10}", phone):
+        phone = "+91" + phone
+    if not re.fullmatch(r"\+[1-9][0-9]{6,14}", phone):
+        raise ValueError("Enter a 10-digit Indian number or an international number with + and country code")
+    return phone
+
+
 HCPEmail = Annotated[EmailStr, AfterValidator(require_gmail_address), Field(max_length=50)]
-HCPPhone = Annotated[str, Field(pattern=r"^\+?[0-9]{7,15}$", examples=["+919876543210"])]
+HCPPhone = Annotated[str, BeforeValidator(normalize_hcp_phone), Field(examples=["+919876543210"])]
 
 
 def validate_label(value: str, field: str, punctuation: str, allow_digits: bool = False) -> str:

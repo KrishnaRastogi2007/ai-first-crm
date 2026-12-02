@@ -54,10 +54,10 @@ export default function Account() {
         </p>
         <form onSubmit={updatePhone}>
           <label>
-            Phone number with country code
+            Phone number
             <input name="phone" type="tel" autoComplete="tel" defaultValue={user.phone ?? ""}
               aria-describedby="account-phone-hint" maxLength={32} required />
-            <small id="account-phone-hint">Include your country code, for example +91 98765 43210.</small>
+            <small id="account-phone-hint">For India, enter 10 digits. For other countries, include + and the country code.</small>
           </label>
           <button className="primary" disabled={savingPhone}>Save phone number</button>
           {phoneStatus && <p role="status">{phoneStatus}</p>}

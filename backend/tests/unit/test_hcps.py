@@ -2,8 +2,19 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from pydantic import ValidationError
 
+from app.modules.hcp.schemas import HCPPatch
 from app.modules.hcp.service import HCPService
+
+
+def test_hcp_contact_validation():
+    assert HCPPatch(phone="98765-43210").phone == "+919876543210"
+    assert HCPPatch(phone="+44 20 7946 0958").phone == "+442079460958"
+    with pytest.raises(ValidationError, match="Check the Gmail username"):
+        HCPPatch(email="gmail.comraju@gmail.com")
+    with pytest.raises(ValidationError, match="10-digit"):
+        HCPPatch(phone="call 9876543210")
 
 
 @pytest.fixture

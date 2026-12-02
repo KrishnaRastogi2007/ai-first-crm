@@ -866,9 +866,9 @@ async def test_create_user_success(monkeypatch):
 
     user_data = UserCreate(
         name=" Test User ",
-        email="Test@EXAMPLE.COM",
+        email="Test.User@GMAIL.COM",
         password="StrongPassword123!",
-        phone="+91 98765-43210",
+        phone="98765-43210",
     )
 
     created_user = SimpleNamespace(
@@ -900,14 +900,14 @@ async def test_create_user_success(monkeypatch):
     assert result is created_user
 
     repository.email_exists.assert_awaited_once_with(
-        "test@example.com"
+        "test.user@gmail.com"
     )
     repository.create.assert_awaited_once()
 
     created_model = repository.create.await_args.args[0]
 
     assert created_model.name == "Test User"
-    assert created_model.email == "test@example.com"
+    assert created_model.email == "test.user@gmail.com"
     assert created_model.password_hash == "hashed-password"
     assert created_model.role == "field_representative"
     assert created_model.phone == "+919876543210"
@@ -952,9 +952,16 @@ async def test_create_user_rejects_duplicate_email(monkeypatch):
 @pytest.mark.parametrize(
     ("enabled", "email", "status_code", "service_calls"),
     [
-        (None, "test@example.com", 403, 0),
-        (True, "Bootstrap@EXAMPLE.COM", 409, 0),
-        (True, "test@example.com", 409, 1),
+        (None, "test.user@gmail.com", 403, 0),
+        (True, "Bootstrap@GMAIL.COM", 409, 0),
+        (True, "test.user@gmail.com", 409, 1),
+        (True, "test@example.com", 422, 0),
+        (True, "test@gmail.com.example.org", 422, 0),
+        (True, "gmail.comraju@gmail.com", 422, 0),
+        (True, "test_user@gmail.com", 422, 0),
+        (True, "test+tag@gmail.com", 422, 0),
+        (True, "test@gmail.com", 422, 0),
+        (True, "postmaster@gmail.com", 422, 0),
     ],
 )
 async def test_registration_policy_and_conflict(
@@ -965,7 +972,7 @@ async def test_registration_policy_and_conflict(
         SimpleNamespace(
             APP_ENV="production",
             ALLOW_PUBLIC_REGISTRATION=enabled,
-            INITIAL_ADMIN_EMAIL="bootstrap@example.com",
+            INITIAL_ADMIN_EMAIL="bootstrap@gmail.com",
         ),
     )
     create_user = AsyncMock(return_value=None)
@@ -1351,7 +1358,7 @@ def test_production_requires_explicit_https_cors_origins(origins):
 def test_password_length_policy_applies_to_all_flows(password, accepted):
     from app.modules.auth.schemas import ChangePasswordRequest, ResetPassword, UserCreate
     candidates = [
-        (UserCreate, {"name": "Test User", "email": "test@example.org", "password": password,
+        (UserCreate, {"name": "Test User", "email": "test.user@gmail.com", "password": password,
                       "phone": "+919876543210"}),
         (ChangePasswordRequest, {"current_password": "previous", "new_password": password,
                                  "confirm_password": password}),

@@ -42,12 +42,13 @@ const options = {
 };
 const formattedValues = new Set(["role", "status", "interaction_type", "resource", "action", "source"]);
 const userSearchFields = { name: "Name", email: "Email", phone: "Phone Number", user_id: "User ID" };
-const hcpFieldLimits = { name: 50, specialty: 150, email: 50, phone: 16, organization: 100 };
+const hcpFieldLimits = { name: 50, specialty: 150, email: 50, phone: 32, organization: 100 };
 const hcpFieldRules = {
   name: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M} .,'’\-]+$/u.test(value), "Enter a valid HCP name using letters."],
   specialty: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M}\p{Nd} .,'’/()&\-]+$/u.test(value), "Enter a valid specialty."],
-  email: [value => /@gmail\.com$/i.test(value), "Enter an HCP email address ending in @gmail.com."],
-  phone: [value => /^\+?[0-9]{7,15}$/.test(value), "Enter 7 to 15 phone digits, with an optional leading +."],
+  email: [value => !/^gmail\.com/i.test(value) && /@gmail\.com$/i.test(value), "Check the Gmail username and put @gmail.com at the end."],
+  phone: [value => /^(?:[0-9]{10}|\+[1-9][0-9]{6,14})$/.test(value.replace(/[ ()-]/g, "")),
+    "Enter a 10-digit Indian number or include + and the country code."],
   organization: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M}\p{Nd} .,'’/()&+\-]+$/u.test(value), "Enter a valid organization name."],
 };
 const show = (k, v) =>
@@ -663,11 +664,12 @@ export default function Workspace({ page, title, user }) {
                       }
                       maxLength={page === "hcps" ? hcpFieldLimits[k] : undefined}
                       inputMode={page === "hcps" && k === "phone" ? "tel" : undefined}
+                      aria-describedby={page === "hcps" && k === "phone" ? "hcp-phone-hint" : undefined}
                       onBeforeInput={page === "hcps" && k === "phone" ? (event) => {
-                        if (event.data && /[^0-9+]/.test(event.data)) event.preventDefault();
+                        if (event.data && /[^0-9+ ()-]/.test(event.data)) event.preventDefault();
                       } : undefined}
                       onPaste={page === "hcps" && k === "phone" ? (event) => {
-                        if (/[^0-9+]/.test(event.clipboardData.getData("text"))) {
+                        if (/[^0-9+ ()-]/.test(event.clipboardData.getData("text").trim())) {
                           event.preventDefault();
                           fail(hcpFieldRules.phone[1]);
                         }
@@ -689,6 +691,9 @@ export default function Workspace({ page, title, user }) {
                             : "text"
                       }
                     />
+                  )}
+                  {page === "hcps" && k === "phone" && (
+                    <small id="hcp-phone-hint">For India, enter 10 digits. For other countries, include + and the country code.</small>
                   )}
                 </label>
               ))}
