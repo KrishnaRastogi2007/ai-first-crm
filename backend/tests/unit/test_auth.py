@@ -868,7 +868,7 @@ async def test_create_user_success(monkeypatch):
         name=" Test User ",
         email="Test@EXAMPLE.COM",
         password="StrongPassword123!",
-        phone="+919876543210",
+        phone="+91 98765-43210",
     )
 
     created_user = SimpleNamespace(

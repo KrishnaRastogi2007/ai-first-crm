@@ -1,9 +1,11 @@
+import re
 from datetime import datetime
 from enum import Enum
 from typing import Annotated
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     EmailStr,
     Field,
@@ -35,7 +37,16 @@ def validate_password_rules(password: str) -> str:
 
 
 
-UserPhone = Annotated[str, Field(pattern=r"^\+[1-9][0-9]{6,14}$")]
+def normalize_user_phone(value: str) -> str:
+    if not isinstance(value, str) or len(value) > 32:
+        raise ValueError("Enter a phone number with a country code, such as +91 98765 43210")
+    phone = re.sub(r"[ ()-]", "", value.strip())
+    if not re.fullmatch(r"\+[1-9][0-9]{6,14}", phone):
+        raise ValueError("Enter + and a country code, with 7 to 15 digits in total")
+    return phone
+
+
+UserPhone = Annotated[str, BeforeValidator(normalize_user_phone)]
 
 
 class UserPhoneUpdate(BaseModel):

@@ -56,9 +56,8 @@ export default function Account() {
           <label>
             Phone number with country code
             <input name="phone" type="tel" autoComplete="tel" defaultValue={user.phone ?? ""}
-              pattern={"\\+[1-9][0-9]{6,14}"}
-              title="Enter + followed by 7 to 15 digits, including your country code."
-              maxLength={16} required />
+              aria-describedby="account-phone-hint" maxLength={32} required />
+            <small id="account-phone-hint">Include your country code, for example +91 98765 43210.</small>
           </label>
           <button className="primary" disabled={savingPhone}>Save phone number</button>
           {phoneStatus && <p role="status">{phoneStatus}</p>}
