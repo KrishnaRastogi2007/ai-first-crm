@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.api.middleware.rate_limit import shared_limit
 from app.core.config import settings
 from app.core.dependencies import get_user_service
+from app.integrations.mail import mail_is_configured
 from app.modules.auth.schemas import ForgotPassword, ResetPassword
 
 router = APIRouter(prefix="/auth")
@@ -12,7 +13,7 @@ router = APIRouter(prefix="/auth")
 @router.post("/forgot-password", status_code=202)
 async def forgot_password(data: ForgotPassword, request: Request,
                           service=Depends(get_user_service)):
-    if not settings.SMTP_HOST or not settings.MAIL_FROM or not settings.PASSWORD_RESET_URL.startswith("https://"):
+    if not mail_is_configured() or not settings.PASSWORD_RESET_URL.startswith("https://"):
         raise HTTPException(503, "Password recovery is unavailable")
     if settings.APP_ENV == "production":
         await shared_limit(request, "recovery", 5)

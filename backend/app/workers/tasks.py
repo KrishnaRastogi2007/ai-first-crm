@@ -9,7 +9,7 @@ from app.modules.auth.repository import UserRepository
 from app.workers.queue import claim_due_reminder, complete_reminder, defer_reminder
 from app.core.config import settings
 from app.db.database import SessionLocal
-from app.integrations.mail import send_mail
+from app.integrations.mail import mail_is_configured, send_mail
 
 
 async def send_due_reminder() -> bool:
@@ -54,8 +54,8 @@ async def send_reset_email() -> bool:
 
 
 async def run():
-    if not settings.SMTP_HOST or not settings.MAIL_FROM:
-        raise RuntimeError("Configure SMTP_HOST and MAIL_FROM to send reminders")
+    if not mail_is_configured():
+        raise RuntimeError("Configure BREVO_API_KEY and MAIL_FROM")
     while True:
         try:
             processed_reset = await send_reset_email()

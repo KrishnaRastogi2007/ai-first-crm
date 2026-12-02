@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.security import hash_password
@@ -297,7 +298,7 @@ async def test_crm_write_and_audit(monkeypatch):
             assert current_session["last_used_at"] is not None
 
             from app.api.v1 import recovery
-            monkeypatch.setattr(recovery.settings, "SMTP_HOST", "mail.test")
+            monkeypatch.setattr(recovery.settings, "BREVO_API_KEY", SecretStr("test-key"))
             monkeypatch.setattr(recovery.settings, "MAIL_FROM", "sender@example.org")
             monkeypatch.setattr(recovery.settings, "PASSWORD_RESET_URL", "https://crm.test/reset")
             deliver = AsyncMock()

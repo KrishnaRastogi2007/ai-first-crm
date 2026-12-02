@@ -1,23 +1,26 @@
-import asyncio
-import smtplib
-import ssl
-from email.message import EmailMessage
+import httpx
 
 from app.core.config import settings
 
 
+def mail_is_configured() -> bool:
+    return bool(settings.MAIL_FROM.strip() and settings.BREVO_API_KEY.get_secret_value().strip())
+
+
 async def send_mail(recipient: str, subject: str, body: str) -> None:
-    message = EmailMessage()
-    message["From"] = settings.MAIL_FROM
-    message["To"] = recipient
-    message["Subject"] = subject
-    message.set_content(body)
+    if not mail_is_configured():
+        raise RuntimeError("Configure BREVO_API_KEY and MAIL_FROM")
 
-    def deliver():
-        with smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT,
-                              context=ssl.create_default_context(), timeout=15) as smtp:
-            if settings.SMTP_USERNAME:
-                smtp.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-            smtp.send_message(message)
-
-    await asyncio.to_thread(deliver)
+    api_key = settings.BREVO_API_KEY.get_secret_value().strip()
+    async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
+        response = await client.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": api_key, "Accept": "application/json"},
+            json={
+                "sender": {"email": settings.MAIL_FROM.strip(), "name": settings.APP_NAME},
+                "to": [{"email": recipient}],
+                "subject": subject,
+                "textContent": body,
+            },
+        )
+        response.raise_for_status()

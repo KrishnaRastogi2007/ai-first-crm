@@ -11,7 +11,9 @@ Supply a stable `Idempotency-Key` header when retrying a chat turn that logs an 
 
 The audit feed is available to admins only at `GET /api/v1/audit`. Use the last event ID as the next page's `before` parameter. A representative can read interactions they authored after their HCP is reassigned. The current assignee controls HCP access. New audit events include the actor, source and field changes. Notes show a change marker. Earlier events retain their original detail.
 
-For recovery email and follow-up reminders, configure authenticated SMTP over TLS and the HTTPS frontend reset URL. The reset page receives its token in the URL fragment and submits it to `POST /api/v1/auth/reset-password`. Password reset requests enter a PostgreSQL queue. Start the mail worker with both Compose profiles enabled (`--profile app --profile mail`). Email delivery is at least once; a worker interruption after SMTP accepts mail can cause a duplicate reminder.
+Recovery emails and follow-up reminders use the Brevo HTTPS API. Set `BREVO_API_KEY`, `MAIL_FROM` (a verified Brevo sender), and `PASSWORD_RESET_URL` (the public HTTPS frontend reset URL) on the API service and mail worker. Keep the key in backend secrets. The reset page receives the token in the URL fragment and submits it to `POST /api/v1/auth/reset-password`.
+
+Password reset requests enter a PostgreSQL queue. Start the mail worker with both Compose profiles enabled (`--profile app --profile mail`) or run `python -m app.workers.tasks` against the same PostgreSQL database as the API. Email delivery is at least once. If the worker stops after Brevo accepts a message, retrying can send a duplicate.
 
 ## Voice-to-CRM workflow
 

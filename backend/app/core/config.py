@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,10 +19,7 @@ class Settings(BaseSettings):
     APP_ENV: Literal["development", "testing", "production"]
     ALLOW_PUBLIC_REGISTRATION: bool | None = None
     CORS_ALLOWED_ORIGINS: list[str] = []
-    SMTP_HOST: str = ""
-    SMTP_PORT: int = 465
-    SMTP_USERNAME: str = ""
-    SMTP_PASSWORD: str = ""
+    BREVO_API_KEY: SecretStr = SecretStr("")
     MAIL_FROM: str = ""
     PASSWORD_RESET_URL: str = ""
     API_BASE_URL: str = Field(min_length=1)
