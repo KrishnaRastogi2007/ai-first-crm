@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.core.authorization import Permission
 from app.core.dependencies import get_current_user, get_user_service, require_permission
-from app.modules.auth.schemas import PaginatedUserResponse, UserResponse, UserRoleUpdate, UserSearch, UserSessionResponse
+from app.modules.auth.schemas import PaginatedUserResponse, UserPhoneUpdate, UserResponse, UserRoleUpdate, UserSearch, UserSessionResponse
 from app.modules.auth.service import UserService
 from sqlalchemy import text, update
 from datetime import datetime, timezone
@@ -104,6 +104,12 @@ async def get_users(
 @router.get("/users/me", response_model=UserResponse)
 async def get_my_profile(current_user=Depends(get_current_user)):
     return current_user
+
+
+@router.patch("/users/me", response_model=UserResponse)
+async def update_my_phone(data: UserPhoneUpdate, current_user=Depends(get_current_user),
+                          service=Depends(get_user_service)):
+    return await service.repository.update_user(current_user, {"phone": data.phone})
 
 
 @router.get("/users/{id}", response_model=UserResponse)

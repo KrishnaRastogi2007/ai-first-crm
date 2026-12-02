@@ -85,6 +85,14 @@ export default function Login() {
               />
             </label>
           )}
+          {mode === "register" && (
+            <label>
+              Phone number with country code
+              <input name="phone" type="tel" autoComplete="tel" pattern={"\\+[1-9][0-9]{6,14}"}
+                title="Enter + followed by 7 to 15 digits, including your country code."
+                maxLength={16} required />
+            </label>
+          )}
           {mode !== "forgot" && (
             <div className="login-password">
               <div className="login-password-heading">

@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, func,ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, ForeignKey, Integer, String, func, select
+from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from app.db.base import Base
+from app.modules.auth.models import Users
 
 
 class HCP(Base):
@@ -16,6 +17,9 @@ class HCP(Base):
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
+    )
+    assigned_to_name: Mapped[str | None] = column_property(
+        select(Users.name).where(Users.id == assigned_to).correlate_except(Users).scalar_subquery()
     )
 
     name: Mapped[str] = mapped_column(String(50), nullable=False, index=True)

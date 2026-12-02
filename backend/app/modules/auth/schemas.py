@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import Enum
+from typing import Annotated
 
 from pydantic import (
     BaseModel,
@@ -34,11 +35,19 @@ def validate_password_rules(password: str) -> str:
 
 
 
+UserPhone = Annotated[str, Field(pattern=r"^\+[1-9][0-9]{6,14}$")]
+
+
+class UserPhoneUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    phone: UserPhone
+
+
 class UserCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     email: EmailStr
     password: str = Field(min_length=12, max_length=80)
-    phone: str | None = Field(default=None, max_length=20)
+    phone: UserPhone
 
     @field_validator("name", mode="before")
     @classmethod

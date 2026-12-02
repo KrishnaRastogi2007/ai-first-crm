@@ -64,6 +64,7 @@ class HCPResponse(BaseModel):
     phone: str | None = None
     organization: str | None = None
     assigned_to: int | None = None
+    assigned_to_name: str | None = None
 
 
 class HCPPatch(BaseModel):

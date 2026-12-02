@@ -179,6 +179,10 @@ async def test_crm_write_and_audit(monkeypatch):
             assert page["page"] == 1 and page["limit"] == 1 and len(page["items"]) == 1
             assigned = await client.patch(f"hcps/{hid}/assignment", json={"assigned_to": rep.id})
             assert assigned.status_code == 200
+            assert assigned.json()["assigned_to_name"] == rep.name
+            assert (await client.get(f"hcps/{hid}")).json()["assigned_to_name"] == rep.name
+            assert any(row["id"] == hid and row["assigned_to_name"] == rep.name
+                       for row in (await client.get("hcps")).json()["items"])
             data = {"hcp_id": hid, "subject": "Follow-up visit", "interaction_type": "Meeting"}
             assert (await client.post("interactions", json={**data, "notes": "x" * 64001})).status_code == 422
             key = {"Idempotency-Key": str(uuid4())}
@@ -289,6 +293,10 @@ async def test_crm_write_and_audit(monkeypatch):
             assert any(event["actor_id"] == admin.id and event["resource"] == "interactions"
                        and event["record_id"] == iid for event in events.json())
             session_list = (await client.get("users/me/sessions")).json()
+            profile = await client.patch("users/me", json={"phone": "+919876543210"})
+            assert profile.status_code == 200
+            assert (await client.get("users/me")).json()["phone"] == "+919876543210"
+            assert (await client.patch("users/me", json={"phone": "invalid"})).status_code == 422
             assert sum(session["is_current"] for session in session_list) == 1
             rotated = await client.post("auth/refresh", json={"refresh_token": fresh_tokens["refresh_token"]})
             assert rotated.status_code == 200
@@ -307,6 +315,7 @@ async def test_crm_write_and_audit(monkeypatch):
                 production.setattr(recovery.settings, "ALLOW_PUBLIC_REGISTRATION", None)
                 blocked_signup = await client.post("auth/register", json={
                     "email": "signup@example.org", "password": "Registration123!", "name": "Signup",
+                    "phone": "+919876543210",
                 })
                 assert blocked_signup.status_code == 403
                 reset_attempt = {"token": "t" * 43, "new_password": "Another-password2!"}

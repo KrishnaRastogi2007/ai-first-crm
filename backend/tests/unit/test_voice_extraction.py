@@ -109,6 +109,21 @@ async def test_graph_rejects_invalid_provider_output(monkeypatch, raw):
 
 
 @pytest.mark.asyncio
+async def test_voice_subject_falls_back_to_supported_topic(monkeypatch):
+    topic = "Product A ki dosage par baat hui"
+    raw = {
+        "subject": {"value": "Product A dosing recommendations", "quote": topic},
+        "topics": [{"quote": "Agreed a new prescription"}, {"quote": topic}],
+    }
+    monkeypatch.setattr(groq_client, "generate_text", AsyncMock(return_value=json.dumps(raw)))
+
+    result = await run_voice_extraction(f"Doctor se meeting hui. {topic}.")
+
+    assert result.subject.value == topic
+    assert result.subject.quote == topic
+
+
+@pytest.mark.asyncio
 async def test_absent_fields_stay_unknown(monkeypatch):
     monkeypatch.setattr(groq_client, "generate_text", AsyncMock(return_value="{}"))
     result = await run_voice_extraction("Test meeting")

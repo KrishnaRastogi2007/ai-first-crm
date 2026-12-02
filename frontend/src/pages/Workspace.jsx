@@ -20,7 +20,7 @@ const columns = {
   hcps: ["name", "specialty", "organization", "assigned_to"],
   interactions: ["subject", "interaction_type", "interaction_date", "hcp_id"],
   followups: ["id", "assigned_to", "due_date", "status"],
-  users: ["name", "email", "role", "is_active"],
+  users: ["name", "email", "phone", "role", "is_active"],
   audit: ["created_at", "resource", "action", "actor_id"],
 };
 const options = {
@@ -62,6 +62,8 @@ const show = (k, v) =>
             ? "Active"
             : "Inactive"
           : formattedValues.has(k) ? label(String(v)) : String(v);
+const showHcpAssignee = (hcp) =>
+  hcp.assigned_to_name ? `${hcp.assigned_to_name} (#${hcp.assigned_to})` : show("assigned_to", hcp.assigned_to);
 const singular = {
   hcps: "HCP",
   interactions: "interaction",
@@ -423,7 +425,7 @@ export default function Workspace({ page, title, user }) {
                         <span className={r.is_active ? "account-status is-active" : "account-status"}>
                           {show(k, r[k])}
                         </span>
-                      ) : show(k, r[k])}
+                      ) : page === "hcps" && k === "assigned_to" ? showHcpAssignee(r) : show(k, r[k])}
                     </td>
                   ))}
                   <td>
@@ -552,10 +554,10 @@ export default function Workspace({ page, title, user }) {
                 />
               ) : (
                 <dl>
-                  {Object.entries(record).map(([k, v]) => (
+                  {Object.entries(record).filter(([k]) => page !== "hcps" || k !== "assigned_to_name").map(([k, v]) => (
                     <React.Fragment key={k}>
                       <dt>{label(k)}</dt>
-                      <dd>{show(k, v)}</dd>
+                      <dd>{page === "hcps" && k === "assigned_to" ? showHcpAssignee(record) : show(k, v)}</dd>
                     </React.Fragment>
                   ))}
                 </dl>
@@ -657,7 +659,7 @@ export default function Workspace({ page, title, user }) {
                       placeholder={
                         k === "due_date" ? "YYYY-MM-DDTHH:mm:ss+05:30"
                           : page === "hcps" && k === "email" ? "name@gmail.com"
-                            : page === "hcps" && k === "phone" ? "+919876543210" : ""
+                            : undefined
                       }
                       maxLength={page === "hcps" ? hcpFieldLimits[k] : undefined}
                       inputMode={page === "hcps" && k === "phone" ? "tel" : undefined}

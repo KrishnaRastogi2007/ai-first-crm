@@ -868,7 +868,7 @@ async def test_create_user_success(monkeypatch):
         name=" Test User ",
         email="Test@EXAMPLE.COM",
         password="StrongPassword123!",
-        phone="9876543210",
+        phone="+919876543210",
     )
 
     created_user = SimpleNamespace(
@@ -910,7 +910,7 @@ async def test_create_user_success(monkeypatch):
     assert created_model.email == "test@example.com"
     assert created_model.password_hash == "hashed-password"
     assert created_model.role == "field_representative"
-    assert created_model.phone == "9876543210"
+    assert created_model.phone == "+919876543210"
 
 @pytest.mark.asyncio
 async def test_create_user_rejects_duplicate_email(monkeypatch):
@@ -980,7 +980,7 @@ async def test_registration_policy_and_conflict(
     ) as client:
         response = await client.post(
             "/auth/register",
-            json={"email": email, "name": "Test User", "password": "StrongPass123!"},
+            json={"email": email, "name": "Test User", "password": "StrongPass123!", "phone": "+919876543210"},
         )
 
     assert response.status_code == status_code
@@ -1351,7 +1351,8 @@ def test_production_requires_explicit_https_cors_origins(origins):
 def test_password_length_policy_applies_to_all_flows(password, accepted):
     from app.modules.auth.schemas import ChangePasswordRequest, ResetPassword, UserCreate
     candidates = [
-        (UserCreate, {"name": "Test User", "email": "test@example.org", "password": password}),
+        (UserCreate, {"name": "Test User", "email": "test@example.org", "password": password,
+                      "phone": "+919876543210"}),
         (ChangePasswordRequest, {"current_password": "previous", "new_password": password,
                                  "confirm_password": password}),
         (ResetPassword, {"token": "t" * 43, "new_password": password}),

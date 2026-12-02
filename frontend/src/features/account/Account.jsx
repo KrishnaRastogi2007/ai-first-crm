@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { api, write, clearSession } from "../../app/api";
 import { formatLabel } from "../../utils/formatLabel";
+import { setUser } from "../../app/store";
 export default function Account() {
+  const dispatch = useDispatch();
   const user = useSelector((s) => s.auth.user),
     [sessions, set] = useState([]),
-    [error, fail] = useState("");
+    [error, fail] = useState(""),
+    [phoneStatus, setPhoneStatus] = useState(""),
+    [savingPhone, setSavingPhone] = useState(false);
   const load = () =>
     api("users/me/sessions")
       .then(set)
@@ -13,6 +17,21 @@ export default function Account() {
   useEffect(() => {
     load();
   }, []);
+  async function updatePhone(e) {
+    e.preventDefault();
+    const phone = new FormData(e.currentTarget).get("phone");
+    setSavingPhone(true);
+    setPhoneStatus("");
+    fail("");
+    try {
+      dispatch(setUser(await write("users/me", { phone }, "PATCH")));
+      setPhoneStatus("Phone number updated.");
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      setSavingPhone(false);
+    }
+  }
   async function change(e) {
     e.preventDefault();
     try {
@@ -33,6 +52,17 @@ export default function Account() {
         <p>
           {user.email} · {formatLabel(user.role)}
         </p>
+        <form onSubmit={updatePhone}>
+          <label>
+            Phone number with country code
+            <input name="phone" type="tel" autoComplete="tel" defaultValue={user.phone ?? ""}
+              pattern={"\\+[1-9][0-9]{6,14}"}
+              title="Enter + followed by 7 to 15 digits, including your country code."
+              maxLength={16} required />
+          </label>
+          <button className="primary" disabled={savingPhone}>Save phone number</button>
+          {phoneStatus && <p role="status">{phoneStatus}</p>}
+        </form>
         <h3>Active Sessions</h3>
         {sessions.map((s) => (
           <article key={s.id}>
