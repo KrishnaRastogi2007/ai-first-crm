@@ -179,6 +179,11 @@ async def test_voice_new_atomic_and_concurrent_approval(voice):
         "details": {"samples": [{"name": "Product A", "quantity": None}]},
     }
     bad_task = {"notes": "Send guide", "assigned_to": users[1].id, "due_date": DUE}
+    duplicate = await review(client, path, rep, draft["revision"], {
+        **fields, "notes": "REVIEWED   SUMMARY",
+    }, [])
+    assert duplicate.status_code == 422
+    assert "Notes and meeting summary are the same" in duplicate.text
     edited = await review(client, path, rep, draft["revision"], fields, [bad_task])
     assert edited.status_code == 200, edited.text
     body = {"revision": edited.json()["revision"]}
@@ -199,6 +204,8 @@ async def test_voice_new_atomic_and_concurrent_approval(voice):
     assert len(approved.json()["followup_ids"]) == 1
     interaction = (await client.get("interactions/" + str(approved.json()["interaction_id"]), headers=rep)).json()
     assert interaction["meeting_summary"] == "Reviewed summary"
+    assert interaction["notes"] == "Checked notes"
+    assert datetime.fromisoformat(interaction["interaction_date"]) == datetime.fromisoformat(fields["interaction_date"])
     assert interaction["details"]["samples"] == [{"name": "Product A", "quantity": None}]
     assert not interaction["details"]["transcript"]
     assert (await client.get(path, headers=rep)).json()["transcript"] is None

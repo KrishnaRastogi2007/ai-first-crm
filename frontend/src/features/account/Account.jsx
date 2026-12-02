@@ -35,8 +35,10 @@ export default function Account() {
         <h3>Active sessions</h3>
         {sessions.map((s) => (
           <article key={s.id}>
-            {s.device_name || "Device"} ·{" "}
-            {s.is_current ? "Current session" : s.ip_address}
+            {s.device_name || "Device"}
+            {s.is_current && " · Current session"}
+            {" · IP address: "}
+            {s.ip_address || "Unavailable"}
             <button
               onClick={async () => {
                 if (!confirm("Revoke this session?")) return;

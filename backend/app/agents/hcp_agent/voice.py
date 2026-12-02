@@ -18,8 +18,16 @@ For subject, attendees, materials, product names, facts and task notes, the valu
 appear verbatim in its quote. Use facts to classify product feedback, questions, concerns,
 interest, objections, commitments and outcomes. Use short exact quotes for the summary.
 Only include samples actually distributed. Set quantity to null unless the transcript
-states the count. Do not infer sentiment or attribute unclear speech to the HCP.
+states the count. Classify positive, neutral or negative sentiment only from explicit
+HCP feedback. Include its exact quote in the original language, including Hindi or
+Hinglish. Leave sentiment null if the feedback is absent, mixed or speaker is unclear.
+For meeting_date, quote when this meeting took place, not a future action deadline.
+Set date only if the ISO date YYYY-MM-DD occurs in the quote. Set local_time (HH:MM)
+only from an exact 24-hour HH:MM or explicit AM/PM time in that quote. Omit ambiguous times.
 Do not assign a user or match a task ID. Report responsible speaker only when explicit.
+Include agreed next steps in commitments, even if there is no deadline. For a useful CRM
+follow-up that was not agreed, use followup_recommendations with a short proposed task
+and an exact quote supporting the need. Do not repeat commitments as recommendations.
 For a deadline use date_as_spoken from the quote. Set explicit_date only when the exact
 ISO date YYYY-MM-DD is spoken literally. Never calculate relative dates. Include a task
 status only if the same quote explicitly states it. Put proposed ideas exclusively in
@@ -46,6 +54,27 @@ def _contains(haystack: str, needle: str) -> bool:
     return bool(re.search(r"(?<!\w)" + re.escape(_normalized(needle)) + r"(?!\w)", _normalized(haystack)))
 
 
+def _time_supported(quote: str, local_time: str) -> bool:
+    hour, minute = map(int, local_time.split(":"))
+    clock = r"(?<![\w+\-])(?P<hour>[0-9]{1,2})(?::(?P<minute>[0-9]{2}))?\s*(?P<meridiem>am|pm)\b"
+    for match in re.finditer(clock, quote, re.I):
+        spoken_hour = int(match["hour"])
+        if 1 <= spoken_hour <= 12 and (
+            spoken_hour % 12 + (12 if match["meridiem"].lower() == "pm" else 0),
+            int(match["minute"] or 0),
+        ) == (hour, minute):
+            return True
+    # Exclude clock strings that form part of an AM/PM time or UTC offset.
+    return bool(re.search(rf"(?<![\w+\-]){hour:02}:{minute:02}(?![\w:]|\s*(?:am|pm)\b)", quote, re.I))
+
+
+SENTIMENT_CUES = {
+    "positive": r"\b(positive|pleased|happy|excellent|liked|interested|impressed|pasand|acch[aei]|achch?[aei]|khush)\b|पसंद|अच्छ[ाेी]|खुश",
+    "neutral": r"\b(neutral|undecided|no preference|theek tha)\b|तटस्थ|कोई पसंद नहीं",
+    "negative": r"\b(negative|unhappy|disappointed|concerned|disliked|dissatisfied|nirash|pasand nah(?:i|in))\b|निराश|पसंद नहीं|असंतुष्ट",
+}
+
+
 async def extract_meeting(state: VoiceState) -> VoiceState:
     return {"raw": await groq_client.generate_text(
         json.dumps({"transcript": state["transcript"]}, ensure_ascii=False), SYSTEM_PROMPT,
@@ -70,6 +99,12 @@ def validate_evidence(state: VoiceState) -> VoiceState:
     for field in ("hcp_context", "interaction_type", "meeting_date", "sentiment"):
         if not supported(getattr(extraction, field)):
             setattr(extraction, field, None)
+    meeting = extraction.meeting_date
+    if meeting is not None:
+        if meeting.date and not _contains(meeting.quote, meeting.date.isoformat()):
+            meeting.date = None
+        if meeting.local_time and not _time_supported(meeting.quote, meeting.local_time):
+            meeting.local_time = None
     if not supported(extraction.subject, "value"):
         extraction.subject = None
     for field in ("summary", "topics", "outcomes"):
@@ -88,16 +123,21 @@ def validate_evidence(state: VoiceState) -> VoiceState:
                 sample.quantity = None
 
     if extraction.sentiment:
-        cues = {
-            "positive": r"\b(positive|pleased|happy|excellent|liked|interested|impressed)\b",
-            "neutral": r"\b(neutral|undecided|no preference)\b",
-            "negative": r"\b(negative|unhappy|disappointed|concerned|disliked|dissatisfied)\b",
-        }
         quote = extraction.sentiment.quote
-        if not re.search(cues[extraction.sentiment.value], quote, re.I) or re.search(r"\b(not|never)\b", quote, re.I):
+        value = extraction.sentiment.value
+        ambiguous = re.search(r"\b(not|never|nah(?:i|in))\b|n['’]t\b|नहीं", quote, re.I)
+        explicit_dislike = value == "negative" and re.search(r"pasand nah(?:i|in)|पसंद नहीं", quote, re.I)
+        if not re.search(SENTIMENT_CUES[value], quote, re.I) or (
+            ambiguous and value != "neutral" and not explicit_dislike
+        ):
             extraction.sentiment = None
 
     extraction.commitments = [item for item in extraction.commitments if supported(item, "notes")]
+    commitment_notes = {_normalized(item.notes) for item in extraction.commitments}
+    extraction.followup_recommendations = [
+        item for item in extraction.followup_recommendations
+        if supported(item) and _normalized(item.notes) not in commitment_notes
+    ]
     status_cues = {
         "completed": r"\b(completed|finished|already sent|already delivered)\b",
         "cancelled": r"\b(cancelled|canceled|cancel|called off)\b",

@@ -5,6 +5,7 @@ from app.core.authorization import Permission, field_rep_id
 from app.core.dependencies import get_hcp_service, require_permission
 from app.modules.hcp.schemas import (
     HCPCreate,
+    HCPReplace,
     HCPPatch,
     HCPResponse,
     PaginatedHCPResponse,
@@ -64,7 +65,7 @@ async def get_hcp(
 @router.put("/hcps/{id}", response_model=HCPResponse)
 async def update_hcp(
     id: int,
-    hcp_data: HCPCreate,
+    hcp_data: HCPReplace,
     service: HCPService = Depends(get_hcp_service),
     current_user=Depends(require_permission(Permission.HCP_UPDATE)),
 ):

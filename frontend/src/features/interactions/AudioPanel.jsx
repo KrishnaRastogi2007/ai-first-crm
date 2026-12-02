@@ -246,7 +246,7 @@ export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, use
           <label className="voice-check">
             <input type="checkbox" checked={consent} disabled={busy}
               onChange={(event) => setConsent(event.target.checked)} />
-            The HCP agreed to recording and sending the audio to Groq for transcription and a CRM review draft.
+            The HCP agreed to being recorded and to having the audio sent for transcription.
           </label>
           <button type="button" disabled={!consent || busy} onClick={() => run(register, "Registering consent…")}>
             Confirm doctor consent

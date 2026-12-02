@@ -64,6 +64,15 @@ def _normalized(value: str) -> str:
     return " ".join(value.lower().split())
 
 
+def _require_distinct_notes(fields: dict, interaction: Interaction | None) -> None:
+    if not {"notes", "meeting_summary"} & fields.keys():
+        return
+    notes = _normalized(fields.get("notes", getattr(interaction, "notes", None)) or "")
+    summary = _normalized(fields.get("meeting_summary", getattr(interaction, "meeting_summary", None)) or "")
+    if notes and notes == summary:
+        raise HTTPException(422, "Notes and meeting summary are the same. Keep only the summary or enter distinct notes.")
+
+
 def _match_followups(proposal: Extraction, tasks: list[dict]):
     def terms(value):
         return set(re.findall(r"\w{3,}", value.casefold())) - {
@@ -275,8 +284,9 @@ class VoiceService:
 
     async def save_review(self, user: Users, draft_id: int, review: VoiceReview):
         draft = await self._owned(draft_id, user.id, lock=True)
-        await self._scope(user, draft.hcp_id, draft.target_id)
+        interaction = await self._scope(user, draft.hcp_id, draft.target_id)
         self._reviewable(draft, review.revision)
+        _require_distinct_notes(review.interaction.model_dump(exclude_unset=True), interaction)
         draft.revision += 1
         draft.review = review.model_copy(update={"revision": draft.revision}).model_dump(mode="json", exclude_unset=True)
         await self.repository.audit(draft, "REVIEW", user.id)
@@ -331,6 +341,7 @@ class VoiceService:
         elif not all(fields.get(field) for field in ("subject", "interaction_type", "interaction_date")):
             raise HTTPException(422, "Confirm the subject, interaction type and meeting date")
 
+        _require_distinct_notes(fields, interaction)
         await self.db.execute(text("SELECT set_config('crm.source', 'voice_review', true)"))
         if interaction is None:
             interaction = Interaction(hcp_id=draft.hcp_id, user_id=user.id)

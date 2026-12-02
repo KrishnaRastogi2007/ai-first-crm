@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date as CalendarDate, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -55,6 +55,15 @@ class EvidencedSentiment(Evidence):
     value: Sentiment
 
 
+class EvidencedMeetingDate(Evidence):
+    date: CalendarDate | None = None
+    local_time: str | None = Field(default=None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+
+
+class FollowUpRecommendation(Evidence):
+    notes: Label
+
+
 class EvidencedFact(VoiceFact, Evidence):
     pass
 
@@ -63,7 +72,7 @@ class Commitment(Evidence):
     notes: Text = Field(min_length=1, max_length=900)
     responsible: Literal["representative", "hcp", "other"] | None = None
     date_as_spoken: Label | None = None
-    explicit_date: date | None = None
+    explicit_date: CalendarDate | None = None
     status: FollowUpStatus | None = None
     possible_task_ids: list[RecordId] = Field(default_factory=list, max_length=5)
 
@@ -72,7 +81,7 @@ class Extraction(VoicePayload):
     hcp_context: Evidence | None = None
     subject: EvidencedLabel | None = None
     interaction_type: Evidence | None = None
-    meeting_date: Evidence | None = None
+    meeting_date: EvidencedMeetingDate | None = None
     summary: list[Evidence] = Field(default_factory=list, max_length=8)
     facts: list[EvidencedFact] = Field(default_factory=list, max_length=40)
     topics: list[Evidence] = Field(default_factory=list, max_length=15)
@@ -82,6 +91,7 @@ class Extraction(VoicePayload):
     sentiment: EvidencedSentiment | None = None
     outcomes: list[Evidence] = Field(default_factory=list, max_length=12)
     commitments: list[Commitment] = Field(default_factory=list, max_length=20)
+    followup_recommendations: list[FollowUpRecommendation] = Field(default_factory=list, max_length=5)
     recommendations: list[Label] = Field(default_factory=list, max_length=10)
     missing_information: list[Label] = Field(default_factory=list, max_length=10)
 

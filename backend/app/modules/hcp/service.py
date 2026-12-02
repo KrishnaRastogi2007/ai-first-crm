@@ -2,7 +2,7 @@ from fastapi import HTTPException
 from app.modules.auth.repository import UserRepository
 from app.modules.hcp.models import HCP
 from app.modules.hcp.repository import HCPRepository
-from app.modules.hcp.schemas import HCPCreate, HCPPatch
+from app.modules.hcp.schemas import HCPCreate, HCPPatch, HCPReplace
 from app.core.authorization import Permission,has_permission
 
 
@@ -89,7 +89,7 @@ class HCPService:
     async def update_hcp(
         self,
         hcp_id: int,
-        hcp_data: HCPCreate | HCPPatch,
+        hcp_data: HCPReplace | HCPPatch,
         current_user,
     ):
         hcp = await self.repository.get_by_id(hcp_id, for_update=True)

@@ -100,7 +100,7 @@ function Entries({
   );
 }
 
-export default function InteractionForm({ onSaved, onBusyChange, user }) {
+export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly = false }) {
   const [query, search] = useState(""),
     [matches, list] = useState([]),
     [hcp, select] = useState(null);
@@ -121,6 +121,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user }) {
   const key = useRef(crypto.randomUUID());
   const [voiceBusy, setVoiceBusy] = useState(false);
   useEffect(() => {
+    if (hcp || !query.trim()) return;
     let active = true;
     const timer = setTimeout(
       () =>
@@ -129,15 +130,11 @@ export default function InteractionForm({ onSaved, onBusyChange, user }) {
           .catch((e) => active && fail(e.message)),
       250,
     );
-    if (!query.trim()) {
-      clearTimeout(timer);
-      list([]);
-    }
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, hcp]);
   async function run(fn) {
     loading(true);
     onBusyChange?.(true);
@@ -189,17 +186,19 @@ export default function InteractionForm({ onSaved, onBusyChange, user }) {
     });
   }
   return (
-    <div className="interaction-layout">
+    <div className={voiceOnly ? "interaction-layout voice-only" : "interaction-layout"}>
       <section>
+        {!hcp && <p>Select an HCP to open voice recording and confirm consent.</p>}
         <label>
           Find HCP
           <input
-            value={query}
+            value={hcp?.name ?? query}
             placeholder="Search by name or organization"
             disabled={voiceBusy || busy}
             onChange={(e) => {
               search(e.target.value);
               select(null);
+              list([]);
             }}
           />
         </label>
@@ -226,7 +225,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user }) {
             }}
           />
         )}
-        <form onSubmit={save}>
+        {!voiceOnly && <form onSubmit={save}>
           <fieldset disabled={busy || voiceBusy}>
             <legend>Manual interaction details</legend>
             <label>
@@ -370,15 +369,15 @@ export default function InteractionForm({ onSaved, onBusyChange, user }) {
           <button className="primary" disabled={!hcp || busy || voiceBusy}>
             Log manual interaction
           </button>
-        </form>
+        </form>}
         {error && <p role="alert">{error}</p>}
       </section>
-      <section>
+      {!voiceOnly && <section>
         <ChatPanel
           key={hcp?.id || 0}
           context={hcp ? { id: hcp.id, name: hcp.name } : null}
         />
-      </section>
+      </section>}
     </div>
   );
 }

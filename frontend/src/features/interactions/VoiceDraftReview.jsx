@@ -27,7 +27,7 @@ const pretty = (value) => {
   return value ?? "—";
 };
 const quotes = (items = []) => items.map(({ quote }) => quote).join("\n");
-const keyOf = (value) => value.trim().toLowerCase();
+const keyOf = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
 const appendUnique = (old, incoming, key) => {
   const known = new Set(old.map(key));
   return [...old, ...incoming.filter((item) => {
@@ -38,6 +38,17 @@ const appendUnique = (old, incoming, key) => {
   })];
 };
 const appendText = (old, next) => old?.trim() && !old.includes(next) ? old + "\n" + next : old || next;
+const distinctTopics = (proposal) => {
+  const summaryQuotes = new Set(proposal.summary.map(({ quote }) => keyOf(quote)));
+  return proposal.topics.filter(({ quote }) => !summaryQuotes.has(keyOf(quote)));
+};
+
+function proposedMeetingTime(draft) {
+  const base = localTime(draft.baseline.interaction?.interaction_date || draft.consented_at);
+  const [day, time] = base.split("T");
+  const evidence = draft.proposal.meeting_date;
+  return `${evidence?.date || day}T${evidence?.local_time || time}`;
+}
 
 function initialValues(draft) {
   const before = draft.baseline.interaction;
@@ -47,8 +58,8 @@ function initialValues(draft) {
   const values = {
     subject: p.subject?.value || before?.subject || "",
     interaction_type: proposedType || before?.interaction_type || "meeting",
-    interaction_date: localTime(before?.interaction_date),
-    notes: appendText(before?.notes, quotes(p.topics) || quotes(p.summary)),
+    interaction_date: proposedMeetingTime(draft),
+    notes: appendText(before?.notes, quotes(distinctTopics(p))),
     meeting_summary: appendText(before?.meeting_summary, quotes(p.summary)),
     topics: appendText(details.topics, quotes(p.topics)),
     outcomes: appendText(details.outcomes, quotes(p.outcomes)),
@@ -113,6 +124,14 @@ function InteractionField({ field, value, change, current, evidence, include, to
         {existing ? "Apply this field" : "Include in interaction"}
       </label>
       {evidence && <p className="voice-text"><strong>Transcript evidence</strong> {evidence}</p>}
+      {field === "interaction_date" && include && (
+        <p>Time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}. {existing
+          ? "Confirm the proposed date and time before applying."
+          : "Check the date and time. Any part missing from the transcript defaults to the recording session time."}</p>
+      )}
+      {field === "sentiment" && !existing && !evidence && (
+        <p>No clear HCP sentiment was found in the recording. Select a value if you can confirm it.</p>
+      )}
       {include && (["samples", "voice_facts"].includes(field) ?
         <CollectionEditor field={field} values={value} change={change} /> :
         options ? <select aria-label={title} value={value} onChange={(e) => change(e.target.value)}>
@@ -134,13 +153,13 @@ function FollowUpEditor({ entry, change, remove, tasks, user }) {
   const suggestion = entry.suggestion;
   return (
     <fieldset className="voice-field">
-      <legend>{suggestion ? "Extracted commitment" : "Follow-up"}</legend>
+      <legend>{suggestion ? entry.recommendation ? "AI-suggested follow-up" : "Extracted commitment" : "Follow-up"}</legend>
       {suggestion && <>
         <p>{suggestion.notes}</p>
         <blockquote>{suggestion.quote}</blockquote>
         <p>Deadline mentioned: {suggestion.date_as_spoken || "Unknown"}. Responsible: {suggestion.responsible || "Unresolved"}.
           {suggestion.status && " Status mentioned: " + suggestion.status.replaceAll("_", " ") + "."}</p>
-        {suggestion.possible_task_ids.length > 0 &&
+        {suggestion.possible_task_ids?.length > 0 &&
           <p>Possible existing match: {suggestion.possible_task_ids.map((id) => "#" + id).join(", ")}.</p>}
       </>}
       <label>
@@ -215,6 +234,9 @@ export default function VoiceDraftReview({ draft, user, busy, onReview, onApprov
         (Array.isArray(values[field]) ? values[field].length : values[field]))));
   const [entries, setEntries] = useState(() => [
     ...proposal.commitments.map((suggestion) => ({ suggestion, mode: "skip", fields: {} })),
+    ...(proposal.followup_recommendations || []).map((suggestion) => ({
+      suggestion, recommendation: true, mode: "skip", fields: {},
+    })),
     ...(draft.review?.followups || []).map(({ id, ...fields }) => ({
       id, mode: id ? "update" : "new", fields: {
         ...fields, ...(fields.due_date ? { due_date: localTime(fields.due_date) } : {}),
@@ -226,7 +248,7 @@ export default function VoiceDraftReview({ draft, user, busy, onReview, onApprov
   const evidence = {
     subject: proposal.subject?.quote, interaction_type: proposal.interaction_type?.quote,
     interaction_date: proposal.meeting_date?.quote, meeting_summary: quotes(proposal.summary),
-    notes: quotes(proposal.topics) || quotes(proposal.summary),
+    notes: quotes(distinctTopics(proposal)),
     attendees: quotes(proposal.attendees), materials: quotes(proposal.materials),
     samples: proposal.samples.map((sample) =>
       pretty([sample]) + '\n“' + sample.quote + '”').join("\n"),
@@ -247,6 +269,14 @@ export default function VoiceDraftReview({ draft, user, busy, onReview, onApprov
         interaction.details ??= {};
         interaction.details[field] = value;
       } else interaction[field] = value;
+    }
+    if ("notes" in interaction || "meeting_summary" in interaction) {
+      const notes = keyOf((Object.hasOwn(interaction, "notes") ? interaction.notes : old?.notes) || "");
+      const summary = keyOf((Object.hasOwn(interaction, "meeting_summary") ? interaction.meeting_summary : old?.meeting_summary) || "");
+      if (notes && notes === summary) {
+        setError("Notes and meeting summary are the same. Keep only the summary or enter distinct notes.");
+        return;
+      }
     }
     const selected = entries.filter((entry) => entry.mode !== "skip");
     if (!Object.keys(interaction).length && !selected.length) {
@@ -296,6 +326,9 @@ export default function VoiceDraftReview({ draft, user, busy, onReview, onApprov
         {proposal.missing_information.length > 0 &&
           <p>Information to confirm: {proposal.missing_information.join(" · ")}</p>}
         <h4>Follow-up review</h4>
+        {!proposal.commitments.length && !proposal.followup_recommendations?.length && (
+          <p>No follow-up was identified in this recording. You can add one below.</p>
+        )}
         {draft.baseline.followups_truncated && <p>Showing the 50 most recently updated accessible tasks.</p>}
         {entries.map((entry, index) => <FollowUpEditor key={index} entry={entry} user={user} tasks={tasks}
           change={(next) => {

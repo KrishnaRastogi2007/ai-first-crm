@@ -41,6 +41,14 @@ const options = {
 };
 const label = (k) => k.replaceAll("_", " ");
 const userSearchFields = { name: "Name", email: "Email", phone: "Phone number", user_id: "User ID" };
+const hcpFieldLimits = { name: 50, specialty: 150, email: 50, phone: 16, organization: 100 };
+const hcpFieldRules = {
+  name: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M} .,'’\-]+$/u.test(value), "Enter a valid HCP name using letters."],
+  specialty: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M}\p{Nd} .,'’/()&\-]+$/u.test(value), "Enter a valid specialty."],
+  email: [value => /@gmail\.com$/i.test(value), "Enter an HCP email address ending in @gmail.com."],
+  phone: [value => /^\+?[0-9]{7,15}$/.test(value), "Enter 7 to 15 phone digits, with an optional leading +."],
+  organization: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M}\p{Nd} .,'’/()&+\-]+$/u.test(value), "Enter a valid organization name."],
+};
 const show = (k, v) =>
   v == null
     ? "—"
@@ -228,8 +236,16 @@ export default function Workspace({ page, title, user }) {
     e.preventDefault();
     const raw = Object.fromEntries(new FormData(e.target));
     const body = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (mode === "edit" && String(record[k] ?? "") === v) continue;
+    for (const [k, rawValue] of Object.entries(raw)) {
+      if (mode === "edit" && String(record[k] ?? "") === rawValue) continue;
+      const v = page === "hcps" ? rawValue.trim() : rawValue;
+      if (page === "hcps" && hcpFieldRules[k] && (v || ["name", "specialty"].includes(k))) {
+        const [valid, message] = hcpFieldRules[k];
+        if (!valid(v)) {
+          fail(message);
+          return;
+        }
+      }
       if (!v && mode === "create") continue;
       body[k] = !v
         ? null
@@ -273,16 +289,23 @@ export default function Workspace({ page, title, user }) {
           <h1>{title}</h1>
         </div>
         {fields[page] && (
-          <button
-            className="primary"
-            onClick={() => {
+          <div className="heading-actions">
+            {page === "interactions" && (
+              <button type="button" onClick={() => {
+                select(null);
+                edit("voice-create");
+              }}>
+                <Mic size={16} /> New voice log
+              </button>
+            )}
+            <button className="primary" onClick={() => {
               select(null);
               edit("create");
-            }}
-          >
-            <Plus size={17} />
-            Add {singular[page]}
-          </button>
+            }}>
+              <Plus size={17} />
+              Add {singular[page]}
+            </button>
+          </div>
         )}
       </div>
       <div className="card tablecard">
@@ -483,7 +506,7 @@ export default function Workspace({ page, title, user }) {
                   ? "Record details"
                   : mode === "create"
                     ? "New " + singular[page]
-                    : label(mode)}
+                    : mode === "voice-create" ? "New voice log" : label(mode)}
             </h2>
             <button disabled={busy} onClick={close}>
               Close
@@ -600,9 +623,10 @@ export default function Workspace({ page, title, user }) {
               {page === "interactions" && editable &&
                 <button type="button" onClick={() => edit("voice")}><Mic size={16} /> Voice log</button>}
             </>
-          ) : mode === "create" && page === "interactions" ? (
+          ) : page === "interactions" && ["create", "voice-create"].includes(mode) ? (
             <InteractionForm
               user={user}
+              voiceOnly={mode === "voice-create"}
               onBusyChange={setBusy}
               onSaved={showSavedInteraction}
             />
@@ -630,9 +654,22 @@ export default function Workspace({ page, title, user }) {
                           : "")
                       }
                       placeholder={
-                        k === "due_date" ? "YYYY-MM-DDTHH:mm:ss+05:30" : ""
+                        k === "due_date" ? "YYYY-MM-DDTHH:mm:ss+05:30"
+                          : page === "hcps" && k === "email" ? "name@gmail.com"
+                            : page === "hcps" && k === "phone" ? "+919876543210" : ""
                       }
-                      required={[
+                      maxLength={page === "hcps" ? hcpFieldLimits[k] : undefined}
+                      inputMode={page === "hcps" && k === "phone" ? "tel" : undefined}
+                      onBeforeInput={page === "hcps" && k === "phone" ? (event) => {
+                        if (event.data && /[^0-9+]/.test(event.data)) event.preventDefault();
+                      } : undefined}
+                      onPaste={page === "hcps" && k === "phone" ? (event) => {
+                        if (/[^0-9+]/.test(event.clipboardData.getData("text"))) {
+                          event.preventDefault();
+                          fail(hcpFieldRules.phone[1]);
+                        }
+                      } : undefined}
+                      required={(page === "hcps" && mode === "create" && k === "email") || [
                         "name",
                         "specialty",
                         "subject",
@@ -643,6 +680,7 @@ export default function Workspace({ page, title, user }) {
                       type={
                         k === "email"
                           ? "email"
+                          : page === "hcps" && k === "phone" ? "tel"
                           : k.endsWith("_id") || k === "assigned_to"
                             ? "number"
                             : "text"

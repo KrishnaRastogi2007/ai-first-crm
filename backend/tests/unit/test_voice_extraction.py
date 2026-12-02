@@ -115,3 +115,34 @@ async def test_absent_fields_stay_unknown(monkeypatch):
     assert result.subject is None
     assert result.meeting_date is None
     assert result.commitments == []
+
+
+@pytest.mark.asyncio
+async def test_voice_review_keeps_supported_date_sentiment_and_followup_proposals(monkeypatch):
+    quote = "Doctor ne kaha unhe results pasand aaye."
+    date_quote = "We met on 2026-12-02 at 4:30 PM."
+    followup_quote = "Doctor asked whether a dose chart is available."
+    raw = {
+        "sentiment": {"value": "positive", "quote": quote},
+        "meeting_date": {"quote": date_quote, "date": "2026-12-02", "local_time": "16:30"},
+        "followup_recommendations": [
+            {"notes": "Send the approved dose chart.", "quote": followup_quote},
+            {"notes": "Book another visit.", "quote": "The doctor asked for a follow-up meeting."},
+        ],
+    }
+    provider = AsyncMock(return_value=json.dumps(raw))
+    monkeypatch.setattr(groq_client, "generate_text", provider)
+    transcript = " ".join((quote, date_quote, followup_quote))
+    result = await run_voice_extraction(transcript)
+    assert result.sentiment.value == "positive"
+    assert result.meeting_date.date.isoformat() == "2026-12-02"
+    assert result.meeting_date.local_time == "16:30"
+    assert [item.notes for item in result.followup_recommendations] == ["Send the approved dose chart."]
+
+    raw["meeting_date"].update(date="2026-12-03", local_time="04:30")
+    raw["sentiment"]["quote"] = "Doctor ko results pasand nahi aaye."
+    provider.return_value = json.dumps(raw)
+    result = await run_voice_extraction(transcript.replace(quote, raw["sentiment"]["quote"]))
+    assert result.sentiment is None
+    assert result.meeting_date.date is None
+    assert result.meeting_date.local_time is None

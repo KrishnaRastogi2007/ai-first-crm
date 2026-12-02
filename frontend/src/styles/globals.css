@@ -343,6 +343,11 @@ footer,
 .heading h1 {
   margin: 0;
 }
+.heading-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .card,
 dialog {
   background: white;
@@ -547,6 +552,12 @@ article button {
 }
 dialog:has(.interaction-layout) {
   width: min(1050px, 96vw);
+}
+.interaction-layout.voice-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+dialog:has(.voice-only) {
+  width: min(720px, 96vw);
 }
 .interaction-layout fieldset {
   border: 1px solid #dce0e6;

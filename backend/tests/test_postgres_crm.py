@@ -144,8 +144,33 @@ async def test_crm_write_and_audit(monkeypatch):
             assert (await client.post(f"users/{rep.id}/activate", headers={
                 "Authorization": f"Bearer {rep_access}",
             })).status_code == 403
-            hcp = await client.post("hcps", json={"name": "Test", "specialty": "Cardiology", "phone": "1234567890"})
+            hcp_fields = {"name": "Test", "specialty": "Cardiology", "phone": "1234567890"}
+            assert (await client.post("hcps", json=hcp_fields)).status_code == 422
+            for invalid_email in ("invalid@", "doctor@example.org", "doctor@gmail.com.example.org"):
+                invalid = await client.post("hcps", json={**hcp_fields, "email": invalid_email})
+                assert invalid.status_code == 422
+            hcp = await client.post("hcps", json={**hcp_fields, "email": "doctor@GMAIL.COM"})
+            assert hcp.status_code == 200
+            assert hcp.json()["email"] == "doctor@gmail.com"
             hid = hcp.json()["id"]
+            for fields in (
+                {"phone": "call9876543210"},
+                {"phone": "123"},
+                {"name": "9876543210"},
+                {"specialty": "doctor@gmail.com"},
+                {"organization": "12345"},
+            ):
+                assert (await client.post("hcps", json={**hcp_fields, "email": "doctor@gmail.com", **fields})).status_code == 422
+                assert (await client.patch(f"hcps/{hid}", json=fields)).status_code == 422
+            assert (await client.put(f"hcps/{hid}", json={**hcp_fields, "phone": "ABC123"})).status_code == 422
+            formatted = await client.patch(f"hcps/{hid}", json={
+                "name": "Dr. O’Neil", "phone": "+919876543210",
+                "specialty": "ENT / Head & Neck", "organization": "City Hospital 2",
+            })
+            assert formatted.status_code == 200 and formatted.json()["phone"] == "+919876543210"
+            assert (await client.patch(f"hcps/{hid}", json={"phone": hcp_fields["phone"]})).status_code == 200
+            assert (await client.patch(f"hcps/{hid}", json={"email": "doctor@example.org"})).status_code == 422
+            assert (await client.put(f"hcps/{hid}", json={**hcp_fields, "email": "doctor@example.org"})).status_code == 422
             edited = await client.patch(f"hcps/{hid}", json={"specialty": "Neurology"})
             assert edited.status_code == 200
             assert edited.json()["phone"] == "1234567890"
