@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { formatLabel } from "../../utils/formatLabel";
 
 const types = ["meeting", "call", "email", "visit", "video_call", "other"];
 const statuses = ["pending", "in_progress", "completed", "cancelled"];
@@ -23,7 +24,7 @@ const localTime = (value) => {
 const pretty = (value) => {
   if (Array.isArray(value)) return value.map((item) => typeof item === "string" ? item :
     item.name ? item.name + (item.quantity == null ? " (quantity unspecified)" : " × " + item.quantity) :
-      item.kind.replaceAll("_", " ") + " · " + item.text).join("\n") || "—";
+      formatLabel(item.kind) + " · " + item.text).join("\n") || "—";
   return value ?? "—";
 };
 const quotes = (items = []) => items.map(({ quote }) => quote).join("\n");
@@ -91,7 +92,7 @@ function CollectionEditor({ field, values, change }) {
           {!sample && (
             <select aria-label="Fact category" value={value.kind}
               onChange={(e) => update(i, { kind: e.target.value })}>
-              {factKinds.map((kind) => <option key={kind} value={kind}>{kind.replaceAll("_", " ")}</option>)}
+              {factKinds.map((kind) => <option key={kind} value={kind}>{formatLabel(kind)}</option>)}
             </select>
           )}
           <input required maxLength={sample ? 200 : 500} aria-label={sample ? "Sample name" : "Fact"}
@@ -135,7 +136,7 @@ function InteractionField({ field, value, change, current, evidence, include, to
       {include && (["samples", "voice_facts"].includes(field) ?
         <CollectionEditor field={field} values={value} change={change} /> :
         options ? <select aria-label={title} value={value} onChange={(e) => change(e.target.value)}>
-          {options.map((option) => <option key={option} value={option}>{option.replaceAll("_", " ") || "Unspecified"}</option>)}
+          {options.map((option) => <option key={option} value={option}>{formatLabel(option) || "Unspecified"}</option>)}
         </select> :
         ["subject", "interaction_date"].includes(field) ?
           <input required aria-label={title} type={field === "subject" ? "text" : "datetime-local"}
@@ -157,8 +158,8 @@ function FollowUpEditor({ entry, change, remove, tasks, user }) {
       {suggestion && <>
         <p>{suggestion.notes}</p>
         <blockquote>{suggestion.quote}</blockquote>
-        <p>Deadline mentioned: {suggestion.date_as_spoken || "Unknown"}. Responsible: {suggestion.responsible || "Unresolved"}.
-          {suggestion.status && " Status mentioned: " + suggestion.status.replaceAll("_", " ") + "."}</p>
+        <p>Deadline mentioned: {suggestion.date_as_spoken || "Unknown"}. Responsible: {formatLabel(suggestion.responsible || "Unresolved")}.
+          {suggestion.status && " Status mentioned: " + formatLabel(suggestion.status) + "."}</p>
         {suggestion.possible_task_ids?.length > 0 &&
           <p>Possible existing match: {suggestion.possible_task_ids.map((id) => "#" + id).join(", ")}.</p>}
       </>}
@@ -180,10 +181,10 @@ function FollowUpEditor({ entry, change, remove, tasks, user }) {
         Existing task
         <select required value={entry.id || ""} onChange={(e) => change({ ...entry, id: Number(e.target.value) || null })}>
           <option value="">Select follow-up</option>
-          {tasks.map((task) => <option key={task.id} value={task.id}>#{task.id} · {task.notes?.slice(0, 75) || task.status}</option>)}
+          {tasks.map((task) => <option key={task.id} value={task.id}>#{task.id} · {task.notes?.slice(0, 75) || formatLabel(task.status)}</option>)}
         </select>
       </label>}
-      {old && <p className="voice-text"><strong>Current</strong> {old.notes || "No notes"} · {old.status}
+      {old && <p className="voice-text"><strong>Current</strong> {old.notes || "No notes"} · {formatLabel(old.status)}
         {" · Due " + new Date(old.due_date).toLocaleString() + " · User #" + old.assigned_to}</p>}
       {entry.mode !== "skip" && (entry.mode !== "update" || old) &&
         ["notes", "due_date", "assigned_to", "status"].map((field) => {
@@ -208,7 +209,7 @@ function FollowUpEditor({ entry, change, remove, tasks, user }) {
               {included && <label>
                 {title}
                 {field === "status" ? <select value={entry.fields[field]} onChange={(e) => setField(e.target.value)}>
-                  {statuses.map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}
+                  {statuses.map((value) => <option key={value} value={value}>{formatLabel(value)}</option>)}
                 </select> : <input required type={field === "due_date" ? "datetime-local" : field === "assigned_to" ? "number" : "text"}
                   min={field === "assigned_to" ? "1" : undefined} maxLength={12000} value={entry.fields[field]}
                   readOnly={field === "assigned_to" && user.role === "field_representative"}

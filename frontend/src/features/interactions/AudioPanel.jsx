@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { api, write } from "../../app/api";
 import VoiceDraftReview from "./VoiceDraftReview";
+import { formatLabel } from "../../utils/formatLabel";
 
 const MAX = 5 * 1024 * 1024;
 const root = "interactions/voice-drafts";
@@ -236,7 +237,7 @@ export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, use
                   <li key={item.id}>
                     <button type="button" disabled={busy}
                       onClick={() => run(() => refresh(item.id, true))}>
-                      Draft #{item.id} · {item.status} · {new Date(item.consented_at).toLocaleString()}
+                      Draft #{item.id} · {formatLabel(item.status)} · {new Date(item.consented_at).toLocaleString()}
                     </button>
                   </li>
                 ))}
@@ -254,7 +255,7 @@ export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, use
         </>
       )}
       {draft && (
-        <p>Draft #{draft.id} · {draft.status} · Consent {new Date(draft.consented_at).toLocaleString()}</p>
+        <p>Draft #{draft.id} · {formatLabel(draft.status)} · Consent {new Date(draft.consented_at).toLocaleString()}</p>
       )}
       {acceptingAudio && (
         <>

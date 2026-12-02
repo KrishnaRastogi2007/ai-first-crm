@@ -16,14 +16,15 @@ import Workspace from "./pages/Workspace";
 import ChatPanel from "./components/ai/ChatPanel";
 import Account from "./features/account/Account";
 import { logout } from "./app/api";
+import { formatLabel } from "./utils/formatLabel";
 const sections = [
-  ["hcps", "HCP directory", ContactRound],
+  ["hcps", "HCP Directory", ContactRound],
   ["interactions", "Interactions", NotebookPen],
   ["followups", "Follow-ups", CalendarCheck],
-  ["chat", "AI assistant", MessagesSquare],
+  ["chat", "AI Assistant", MessagesSquare],
   ["users", "Users", Users],
-  ["audit", "Audit history", ShieldCheck],
-  ["account", "My account", CircleUser],
+  ["audit", "Audit History", ShieldCheck],
+  ["account", "My Account", CircleUser],
 ];
 export default function App() {
   const user = useSelector((s) => s.auth.user);
@@ -66,7 +67,7 @@ function Shell({ user }) {
         </nav>
         <div className="identity">
           <b>{user.name}</b>
-          <small>{user.role.replaceAll("_", " ")}</small>
+          <small>{formatLabel(user.role)}</small>
           <button onClick={() => logout().catch(() => {})}>
             <LogOut size={15} />
             Sign out

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import AudioPanel from "./AudioPanel";
 import ChatPanel from "../../components/ai/ChatPanel";
 import { api, write } from "../../app/api";
+import { formatLabel } from "../../utils/formatLabel";
 
 function Entries({
   title,
@@ -248,7 +249,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
                   "video_call",
                   "other",
                 ].map((t) => (
-                  <option key={t}>{t}</option>
+                  <option key={t} value={t}>{formatLabel(t)}</option>
                 ))}
               </select>
             </label>
@@ -290,7 +291,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
               <select value={sentiment} onChange={(e) => feel(e.target.value)}>
                 <option value="">Unspecified</option>
                 {["positive", "neutral", "negative"].map((v) => (
-                  <option key={v}>{v}</option>
+                  <option key={v} value={v}>{formatLabel(v)}</option>
                 ))}
               </select>
             </label>

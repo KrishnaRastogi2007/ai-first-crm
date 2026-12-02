@@ -39,7 +39,7 @@ export default function ChatPanel({ context }) {
   }
   return (
     <>
-      <h1>AI assistant</h1>
+      <h1>AI Assistant</h1>
       <section className="card">
         <p>Search HCPs, review interactions or schedule a follow-up.</p>
         {items.map((m, i) => (

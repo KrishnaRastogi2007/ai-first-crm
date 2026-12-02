@@ -10,6 +10,7 @@ import {
 import { api, write } from "../app/api";
 import AudioPanel from "../features/interactions/AudioPanel";
 import InteractionForm from "../features/interactions/InteractionForm";
+import { formatLabel as label } from "../utils/formatLabel";
 const fields = {
   hcps: ["name", "specialty", "organization", "email", "phone"],
   interactions: ["hcp_id", "subject", "interaction_type", "notes"],
@@ -39,8 +40,8 @@ const options = {
     "compliance_officer",
   ],
 };
-const label = (k) => k.replaceAll("_", " ");
-const userSearchFields = { name: "Name", email: "Email", phone: "Phone number", user_id: "User ID" };
+const formattedValues = new Set(["role", "status", "interaction_type", "resource", "action", "source"]);
+const userSearchFields = { name: "Name", email: "Email", phone: "Phone Number", user_id: "User ID" };
 const hcpFieldLimits = { name: 50, specialty: 150, email: 50, phone: 16, organization: 100 };
 const hcpFieldRules = {
   name: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M} .,'’\-]+$/u.test(value), "Enter a valid HCP name using letters."],
@@ -60,7 +61,7 @@ const show = (k, v) =>
           ? v
             ? "Active"
             : "Inactive"
-          : String(v);
+          : formattedValues.has(k) ? label(String(v)) : String(v);
 const singular = {
   hcps: "HCP",
   interactions: "interaction",
@@ -88,12 +89,12 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
         {show("interaction_date", record.interaction_date)} · HCP #
         {record.hcp_id}
       </p>
-      {details.sentiment && <p>Observed sentiment: {details.sentiment}</p>}
+      {details.sentiment && <p>Observed sentiment: {label(details.sentiment)}</p>}
       <h3>Notes</h3>
       <p>{record.notes || "No notes recorded."}</p>
       {(record.meeting_summary || record.interaction_type.toLowerCase() === "meeting") && (
         <section>
-          <h3>Meeting summary</h3>
+          <h3>Meeting Summary</h3>
           <p>
             {record.meeting_summary ||
               (canSummarize
@@ -393,7 +394,7 @@ export default function Workspace({ page, title, user }) {
               <input
                 type={searchBy === "hcp_id" ? "number" : "search"}
                 aria-label="Search records"
-                placeholder={"Search " + title.toLowerCase()}
+                placeholder={"Search " + title}
                 value={search}
                 onChange={(e) => {
                   filter(e.target.value);
@@ -408,7 +409,7 @@ export default function Workspace({ page, title, user }) {
             <thead>
               <tr>
                 {columns[page].map((k) => (
-                  <th key={k}>{page === "users" && k === "is_active" ? "Account status" : label(k)}</th>
+                  <th key={k}>{page === "users" && k === "is_active" ? "Account Status" : label(k)}</th>
                 ))}
                 <th>Details</th>
               </tr>
@@ -641,7 +642,7 @@ export default function Workspace({ page, title, user }) {
                       defaultValue={record?.[k] || options[k][0]}
                     >
                       {options[k].map((o) => (
-                        <option key={o}>{o}</option>
+                        <option key={o} value={o}>{label(o)}</option>
                       ))}
                     </select>
                   ) : (
