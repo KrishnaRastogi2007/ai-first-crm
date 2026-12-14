@@ -43,3 +43,6 @@ Migration `f8613eab740a` enables row-level security on `voice_drafts` without pu
 To generate meeting summaries automatically for the manual workflow, enable the app and summaries Compose profiles and configure Groq. Ordinary meeting edits and creates with notes are queued. The worker sends the subject and notes to Groq. The voice approval transaction preserves the reviewed `meeting_summary` and bypasses the summary queue.
 
 Run `python -m pytest` for unit tests. With Docker and PowerShell 7 available, run `pwsh -File tests/verify_postgres.ps1` in a configured backend environment to additionally verify migration, PostgreSQL concurrency, API behavior and backup/restore using disposable databases.
+
+
+[![Architecture diagram of krishnarastogi2007/ai-first-crm](https://gitdiagram.com/krishnarastogi2007/ai-first-crm/diagram.png)](https://gitdiagram.com/krishnarastogi2007/ai-first-crm?utm_source=readme&utm_medium=picture)

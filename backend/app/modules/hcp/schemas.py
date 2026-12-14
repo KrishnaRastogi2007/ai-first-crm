@@ -54,12 +54,27 @@ def validate_organization(value: str) -> str:
 HCPName = Annotated[str, Field(min_length=1, max_length=50), AfterValidator(validate_name)]
 HCPSpecialty = Annotated[str, Field(min_length=1, max_length=150), AfterValidator(validate_specialty)]
 HCPOrganization = Annotated[str, Field(min_length=1, max_length=100), AfterValidator(validate_organization)]
+SpecializationIDs = Annotated[list[Annotated[int, Field(gt=0)]], Field(max_length=100)]
+
+
+class SpecializationCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: HCPSpecialty
+
+
+class SpecializationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
 
 
 class HCPReplace(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: HCPName
-    specialty: HCPSpecialty
+    specialty: HCPSpecialty | None = None
+    specialization_ids: SpecializationIDs = Field(default_factory=list)
     email: HCPEmail | None = None
     phone: HCPPhone | None = None
     organization: HCPOrganization | None = None
@@ -74,7 +89,8 @@ class HCPResponse(BaseModel):
 
     id: int
     name: str
-    specialty: str
+    specialty: str | None = None
+    specializations: list[SpecializationResponse] = Field(default_factory=list)
     email: str | None = None
     phone: str | None = None
     organization: str | None = None
@@ -90,6 +106,7 @@ class HCPPatch(BaseModel):
     )
     name: HCPName | None = None
     specialty: HCPSpecialty | None = None
+    specialization_ids: SpecializationIDs = Field(default_factory=list)
     email: HCPEmail | None = None
     phone: HCPPhone | None = None
     organization: HCPOrganization | None = None

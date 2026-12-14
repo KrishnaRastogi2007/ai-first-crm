@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.authorization import Permission, field_rep_id
-from app.core.dependencies import get_hcp_service, require_permission
+from app.core.dependencies import get_hcp_service, require_permission, require_roles
 from app.modules.hcp.schemas import (
     HCPCreate,
     HCPReplace,
@@ -10,11 +10,32 @@ from app.modules.hcp.schemas import (
     HCPResponse,
     PaginatedHCPResponse,
     HCPAssignment,
+    SpecializationCreate,
+    SpecializationResponse,
 )
 from app.modules.hcp.service import HCPService
 
 
 router = APIRouter()
+
+
+@router.get("/specializations", response_model=list[SpecializationResponse],
+            dependencies=[Depends(require_permission(Permission.HCP_READ))])
+async def search_specializations(
+    query: str = Query("", max_length=150),
+    limit: int = Query(15, ge=1, le=50),
+    service: HCPService = Depends(get_hcp_service),
+):
+    return await service.search_specializations(query, limit)
+
+
+@router.post("/specializations", response_model=SpecializationResponse, status_code=201,
+             dependencies=[Depends(require_roles("admin"))])
+async def add_specialization(
+    data: SpecializationCreate,
+    service: HCPService = Depends(get_hcp_service),
+):
+    return await service.add_specialization(data.name)
 
 
 @router.get("/hcps", response_model=PaginatedHCPResponse)

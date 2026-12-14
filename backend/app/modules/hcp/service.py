@@ -15,6 +15,24 @@ class HCPService:
         self.repository = repository
         self.user_repository = user_repository
 
+    async def search_specializations(self, query: str, limit: int):
+        return await self.repository.search_specializations(query.strip(), limit)
+
+    async def add_specialization(self, name: str):
+        item = await self.repository.add_specialization(" ".join(name.split()))
+        if item is None:
+            raise HTTPException(409, "This specialization already exists")
+        return item
+
+    async def _selected_specializations(self, ids: list[int]):
+        unique_ids = set(ids)
+        if not unique_ids:
+            return []
+        items = await self.repository.get_specializations(unique_ids)
+        if len(items) != len(unique_ids):
+            raise HTTPException(422, "Choose specializations from the catalog")
+        return items
+
     async def get_all_hcps(self, page: int, limit: int):
         offset = (page - 1) * limit
 
@@ -78,6 +96,7 @@ class HCPService:
         hcp = HCP(
             name=hcp_data.name,
             specialty=hcp_data.specialty,
+            specializations=await self._selected_specializations(hcp_data.specialization_ids),
             email=hcp_data.email,
             phone=hcp_data.phone,
             organization=hcp_data.organization,
@@ -116,8 +135,10 @@ class HCPService:
             )
 
         fields = hcp_data.model_dump(exclude_unset=True)
-        if not fields or any(fields[key] is None for key in fields.keys() & {"name", "specialty"}):
-            raise HTTPException(422, "Provide an edit and keep name and specialty non-null")
+        if not fields or ("name" in fields and fields["name"] is None):
+            raise HTTPException(422, "Provide an edit and keep the name non-null")
+        if "specialization_ids" in fields:
+            hcp.specializations = await self._selected_specializations(fields.pop("specialization_ids"))
         for key, value in fields.items():
             setattr(hcp, key, value)
 

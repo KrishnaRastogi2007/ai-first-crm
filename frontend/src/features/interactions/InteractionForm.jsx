@@ -206,7 +206,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
         {!hcp &&
           matches.map((h) => (
             <button key={h.id} onClick={() => select(h)}>
-              {h.name} · {h.organization || h.specialty} · #{h.id}
+              {h.name} · {h.organization || h.specializations?.map(({ name }) => name).join(", ") || h.specialty || "Not specified"} · #{h.id}
             </button>
           ))}
         {hcp && (

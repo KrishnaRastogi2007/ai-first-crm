@@ -139,6 +139,29 @@ async def test_crm_write_and_audit(monkeypatch):
             fresh_rep = await client.post("auth/login", data=rep_login)
             assert fresh_rep.status_code == 200
             rep_access = fresh_rep.json()["access_token"]
+            assert (await client.post("specializations", json={"name": "Geriatrics"}, headers={
+                "Authorization": f"Bearer {rep_access}",
+            })).status_code == 403
+            added_specialization = await client.post("specializations", json={"name": "Geriatrics"})
+            assert added_specialization.status_code == 201, added_specialization.text
+            assert (await client.post("specializations", json={"name": " geriatrics "})).status_code == 409
+            matches = await client.get("specializations", params={"query": "GERI"})
+            assert matches.json() == [added_specialization.json()]
+            cardiology = (await client.get("specializations", params={"query": "cardiology"})).json()[0]
+            new_hcp = await client.post("hcps", json={"name": "Dr Catalog", "email": "catalog@gmail.com"})
+            assert new_hcp.status_code == 200, new_hcp.text
+            assert new_hcp.json()["specialty"] is None and new_hcp.json()["specializations"] == []
+            catalog_hcp_path = f"hcps/{new_hcp.json()['id']}"
+            selected = [cardiology["id"], added_specialization.json()["id"]]
+            updated = await client.patch(catalog_hcp_path, json={"specialization_ids": selected})
+            assert updated.status_code == 200, updated.text
+            assert [item["id"] for item in updated.json()["specializations"]] == selected
+            assert [item["id"] for item in (await client.get(catalog_hcp_path)).json()["specializations"]] == selected
+            results = (await client.get("hcps", params={"keyword": "geriatrics"})).json()
+            assert [item["id"] for item in results["items"]] == [new_hcp.json()["id"]]
+            assert (await client.patch(catalog_hcp_path, json={"specialization_ids": [999999]})).status_code == 422
+            assert (await client.patch(catalog_hcp_path, json={"specialization_ids": []})).json()["specializations"] == []
+            assert (await client.delete(catalog_hcp_path)).status_code == 200
             forged_tool_headers = {"Authorization": f"Bearer {rep_access}", "X-CRM-Tool": "forged"}
             assert (await client.patch(f"users/{admin.id}/role", json={"role": "field_representative"},
                                        headers=forged_tool_headers)).status_code == 403

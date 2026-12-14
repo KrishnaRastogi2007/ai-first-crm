@@ -10,14 +10,15 @@ import {
 import { api, write } from "../app/api";
 import AudioPanel from "../features/interactions/AudioPanel";
 import InteractionForm from "../features/interactions/InteractionForm";
+import SpecializationPicker from "../features/hcps/SpecializationPicker";
 import { formatLabel as label } from "../utils/formatLabel";
 const fields = {
-  hcps: ["name", "specialty", "organization", "email", "phone"],
+  hcps: ["name", "organization", "email", "phone"],
   interactions: ["hcp_id", "subject", "interaction_type", "notes"],
   followups: ["interaction_id", "assigned_to", "due_date", "status", "notes"],
 };
 const columns = {
-  hcps: ["name", "specialty", "organization", "assigned_to"],
+  hcps: ["name", "specializations", "organization", "assigned_to"],
   interactions: ["subject", "interaction_type", "interaction_date", "hcp_id"],
   followups: ["id", "assigned_to", "due_date", "status"],
   users: ["name", "email", "phone", "role", "is_active"],
@@ -42,10 +43,9 @@ const options = {
 };
 const formattedValues = new Set(["role", "status", "interaction_type", "resource", "action", "source"]);
 const userSearchFields = { name: "Name", email: "Email", phone: "Phone Number", user_id: "User ID" };
-const hcpFieldLimits = { name: 50, specialty: 150, email: 50, phone: 32, organization: 100 };
+const hcpFieldLimits = { name: 50, email: 50, phone: 32, organization: 100 };
 const hcpFieldRules = {
   name: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M} .,'’\-]+$/u.test(value), "Enter a valid HCP name using letters."],
-  specialty: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M}\p{Nd} .,'’/()&\-]+$/u.test(value), "Enter a valid specialty."],
   email: [value => !/^gmail\.com/i.test(value) && /@gmail\.com$/i.test(value), "Check the Gmail username and put @gmail.com at the end."],
   phone: [value => /^(?:[0-9]{10}|\+[1-9][0-9]{6,14})$/.test(value.replace(/[ ()-]/g, "")),
     "Enter a 10-digit Indian number or include + and the country code."],
@@ -241,9 +241,14 @@ export default function Workspace({ page, title, user }) {
     const raw = Object.fromEntries(new FormData(e.target));
     const body = {};
     for (const [k, rawValue] of Object.entries(raw)) {
+      if (k === "specialization_ids") {
+        const previous = JSON.stringify((record?.specializations ?? []).map(({ id }) => id));
+        if (mode === "create" || previous !== rawValue) body[k] = JSON.parse(rawValue);
+        continue;
+      }
       if (mode === "edit" && String(record[k] ?? "") === rawValue) continue;
       const v = page === "hcps" ? rawValue.trim() : rawValue;
-      if (page === "hcps" && hcpFieldRules[k] && (v || ["name", "specialty"].includes(k))) {
+      if (page === "hcps" && hcpFieldRules[k] && (v || k === "name")) {
         const [valid, message] = hcpFieldRules[k];
         if (!valid(v)) {
           fail(message);
@@ -426,7 +431,9 @@ export default function Workspace({ page, title, user }) {
                         <span className={r.is_active ? "account-status is-active" : "account-status"}>
                           {show(k, r[k])}
                         </span>
-                      ) : page === "hcps" && k === "assigned_to" ? showHcpAssignee(r) : show(k, r[k])}
+                      ) : page === "hcps" && k === "assigned_to" ? showHcpAssignee(r)
+                        : k === "specializations" ? (r.specializations ?? []).map(({ name }) => name).join(", ") || r.specialty || "Not specified"
+                          : show(k, r[k])}
                     </td>
                   ))}
                   <td>
@@ -555,10 +562,12 @@ export default function Workspace({ page, title, user }) {
                 />
               ) : (
                 <dl>
-                  {Object.entries(record).filter(([k]) => page !== "hcps" || k !== "assigned_to_name").map(([k, v]) => (
+                  {Object.entries(record).filter(([k, v]) => page !== "hcps" || (k !== "assigned_to_name" && (k !== "specialty" || v))).map(([k, v]) => (
                     <React.Fragment key={k}>
                       <dt>{label(k)}</dt>
-                      <dd>{page === "hcps" && k === "assigned_to" ? showHcpAssignee(record) : show(k, v)}</dd>
+                      <dd>{page === "hcps" && k === "assigned_to" ? showHcpAssignee(record)
+                        : k === "specializations" ? v.map(({ name }) => name).join(", ") || "Not specified"
+                          : show(k, v)}</dd>
                     </React.Fragment>
                   ))}
                 </dl>
@@ -676,7 +685,6 @@ export default function Workspace({ page, title, user }) {
                       } : undefined}
                       required={(page === "hcps" && mode === "create" && k === "email") || [
                         "name",
-                        "specialty",
                         "subject",
                         "hcp_id",
                         "interaction_id",
@@ -697,6 +705,10 @@ export default function Workspace({ page, title, user }) {
                   )}
                 </label>
               ))}
+              {page === "hcps" && ["create", "edit"].includes(mode) && (
+                <SpecializationPicker selected={record?.specializations} legacy={record?.specialty}
+                  admin={user.role === "admin"} disabled={busy} />
+              )}
               <button disabled={busy} className="primary">
                 Save changes
               </button>

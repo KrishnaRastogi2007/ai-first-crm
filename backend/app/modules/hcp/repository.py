@@ -1,8 +1,9 @@
 
 from sqlalchemy import select, func, delete, or_
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.hcp.models import HCP
+from app.modules.hcp.models import HCP, Specialization
 from app.modules.interaction.models import Interaction
 from fastapi import HTTPException
 
@@ -10,6 +11,38 @@ from fastapi import HTTPException
 class HCPRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def search_specializations(self, query: str, limit: int):
+        return (await self.db.scalars(
+            select(Specialization)
+            .where(Specialization.name.icontains(query, autoescape=True))
+            .order_by(Specialization.name, Specialization.id)
+            .limit(limit)
+        )).all()
+
+    async def add_specialization(self, name: str):
+        statement = (
+            insert(Specialization).values(name=name)
+            .on_conflict_do_nothing()
+            .returning(Specialization)
+        )
+        result = await self.db.scalar(statement)
+        await self.db.commit()
+        return result
+
+    async def get_specializations(self, ids: set[int]):
+        return (await self.db.scalars(
+            select(Specialization)
+            .where(Specialization.id.in_(ids))
+            .order_by(Specialization.name)
+        )).all()
+
+    @staticmethod
+    def _specialty_matches(term: str):
+        return or_(
+            HCP.specialty.icontains(term, autoescape=True),
+            HCP.specializations.any(Specialization.name.icontains(term, autoescape=True)),
+        )
 
     async def get_all(self, limit: int, offset: int):
         result = await self.db.execute(
@@ -55,7 +88,7 @@ class HCPRepository:
         # Specialty: case-insensitive partial matching.
         if specialty and specialty.strip():
             filters.append(
-                HCP.specialty.icontains(specialty.strip(), autoescape=True)
+                self._specialty_matches(specialty.strip())
             )
 
         # Email: partial or exact matching.
@@ -91,7 +124,7 @@ class HCPRepository:
             filters.append(
                 or_(
                     HCP.name.icontains(term, autoescape=True),
-                    HCP.specialty.icontains(term, autoescape=True),
+                    self._specialty_matches(term),
                     HCP.organization.icontains(term, autoescape=True),
                     HCP.email.icontains(term, autoescape=True),
                 )
