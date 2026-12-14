@@ -1,0 +1,79 @@
+.workspace-heading,
+.workspace-table .toolbar {
+  flex-wrap: wrap;
+  row-gap: 14px;
+}
+
+.workspace-table .toolbar h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.workspace-table .search {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.workspace-table .search select,
+.workspace-table .search input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.workspace-table th {
+  color: #233754;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.workspace-table td {
+  vertical-align: middle;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.workspace-table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.workspace-table tbody tr:hover,
+.workspace-table tbody tr:focus-within {
+  background: var(--blue-soft);
+}
+
+.workspace-id,
+.workspace-status {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #edf2f8;
+  color: #263e5c;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.workspace-id {
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-row-actions {
+  white-space: nowrap;
+}
+
+.workspace-row-actions button + button {
+  margin-inline-start: 6px;
+}
+
+@media (max-width: 600px) {
+  .workspace-table .toolbar,
+  .workspace-table footer {
+    padding-inline: 12px;
+  }
+
+  .workspace-table th,
+  .workspace-table td {
+    padding-inline: 12px;
+  }
+}

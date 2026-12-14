@@ -12,16 +12,17 @@ import AudioPanel from "../features/interactions/AudioPanel";
 import InteractionForm from "../features/interactions/InteractionForm";
 import SpecializationPicker from "../features/hcps/SpecializationPicker";
 import { formatLabel as label } from "../utils/formatLabel";
+import "./Workspace.css";
 const fields = {
   hcps: ["name", "organization", "email", "phone"],
   interactions: ["hcp_id", "subject", "interaction_type", "notes"],
   followups: ["interaction_id", "assigned_to", "due_date", "status", "notes"],
 };
 const columns = {
-  hcps: ["name", "specializations", "organization", "assigned_to"],
-  interactions: ["subject", "interaction_type", "interaction_date", "hcp_id"],
+  hcps: ["id", "name", "specializations", "organization", "assigned_to"],
+  interactions: ["id", "subject", "interaction_type", "interaction_date", "hcp_id"],
   followups: ["id", "assigned_to", "due_date", "status"],
-  users: ["name", "email", "phone", "role", "is_active"],
+  users: ["id", "name", "email", "phone", "role", "is_active"],
   audit: ["created_at", "resource", "action", "actor_id"],
 };
 const options = {
@@ -293,7 +294,7 @@ export default function Workspace({ page, title, user }) {
     !(page === "interactions" && !manager && record?.user_id !== user.id);
   return (
     <>
-      <div className="heading">
+      <div className="heading workspace-heading">
         <div>
           <h1>{title}</h1>
         </div>
@@ -317,7 +318,7 @@ export default function Workspace({ page, title, user }) {
           </div>
         )}
       </div>
-      <div className="card tablecard">
+      <div className="card tablecard workspace-table">
         <div className="toolbar">
           <h3>
             {page === "audit" ? "Recorded changes" : "Records"}{" "}
@@ -417,9 +418,9 @@ export default function Workspace({ page, title, user }) {
             <thead>
               <tr>
                 {columns[page].map((k) => (
-                  <th key={k}>{page === "users" && k === "is_active" ? "Account Status" : label(k)}</th>
+                  <th key={k} scope="col">{page === "users" && k === "is_active" ? "Account Status" : label(k)}</th>
                 ))}
-                <th>Details</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -431,14 +432,17 @@ export default function Workspace({ page, title, user }) {
                         <span className={r.is_active ? "account-status is-active" : "account-status"}>
                           {show(k, r[k])}
                         </span>
-                      ) : page === "hcps" && k === "assigned_to" ? showHcpAssignee(r)
+                      ) : k === "id" ? <span className="workspace-id">{r.id}</span>
+                        : k === "status" ? <span className="workspace-status">{show(k, r[k])}</span>
+                        : ["name", "subject"].includes(k) ? <strong>{show(k, r[k])}</strong>
+                        : page === "hcps" && k === "assigned_to" ? showHcpAssignee(r)
                         : k === "specializations" ? (r.specializations ?? []).map(({ name }) => name).join(", ") || r.specialty || "Not specified"
                           : show(k, r[k])}
                     </td>
                   ))}
-                  <td>
+                  <td className="workspace-row-actions">
                     <button
-                      aria-label={"Open record " + r.id}
+                      aria-label={"Details for record " + r.id}
                       disabled={busy}
                       onClick={async () => {
                         setBusy(true);
@@ -455,7 +459,7 @@ export default function Workspace({ page, title, user }) {
                         }
                       }}
                     >
-                      <ArrowUpRight size={16} />
+                      <ArrowUpRight size={15} aria-hidden="true" /> Details
                     </button>
                     {page === "interactions" && (
                       <button
