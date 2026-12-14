@@ -148,11 +148,13 @@ async def test_crm_write_and_audit(monkeypatch):
             matches = await client.get("specializations", params={"query": "GERI"})
             assert matches.json() == [added_specialization.json()]
             cardiology = (await client.get("specializations", params={"query": "cardiology"})).json()[0]
+            urology = (await client.get("specializations", params={"query": "urology"})).json()
+            urology_id = next(item["id"] for item in urology if item["name"] == "Urology")
             new_hcp = await client.post("hcps", json={"name": "Dr Catalog", "email": "catalog@gmail.com"})
             assert new_hcp.status_code == 200, new_hcp.text
             assert new_hcp.json()["specialty"] is None and new_hcp.json()["specializations"] == []
             catalog_hcp_path = f"hcps/{new_hcp.json()['id']}"
-            selected = [cardiology["id"], added_specialization.json()["id"]]
+            selected = [cardiology["id"], added_specialization.json()["id"], urology_id]
             updated = await client.patch(catalog_hcp_path, json={"specialization_ids": selected})
             assert updated.status_code == 200, updated.text
             assert [item["id"] for item in updated.json()["specializations"]] == selected
@@ -173,9 +175,12 @@ async def test_crm_write_and_audit(monkeypatch):
             for invalid_email in ("invalid@", "doctor@example.org", "doctor@gmail.com.example.org", "gmail.comraju@gmail.com"):
                 invalid = await client.post("hcps", json={**hcp_fields, "email": invalid_email})
                 assert invalid.status_code == 422
-            hcp = await client.post("hcps", json={**hcp_fields, "email": "doctor@GMAIL.COM"})
+            hcp = await client.post("hcps", json={
+                **hcp_fields, "email": "doctor@GMAIL.COM", "specialization_ids": selected,
+            })
             assert hcp.status_code == 200
             assert hcp.json()["email"] == "doctor@gmail.com"
+            assert [item["id"] for item in hcp.json()["specializations"]] == selected
             hid = hcp.json()["id"]
             for fields in (
                 {"phone": "call9876543210"},
