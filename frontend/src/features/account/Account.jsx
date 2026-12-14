@@ -6,6 +6,7 @@ export default function Account() {
   const user = useSelector((s) => s.auth.user),
     [sessions, set] = useState([]),
     [error, fail] = useState("");
+  const createdAt = user.created_at ? new Date(user.created_at) : null;
   const load = () =>
     api("users/me/sessions")
       .then(set)
@@ -21,6 +22,14 @@ export default function Account() {
         <p>
           {user.email} · {formatLabel(user.role)}
         </p>
+        {createdAt && (
+          <p>
+            Created at:{" "}
+            <time dateTime={user.created_at}>
+              {createdAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+            </time>
+          </p>
+        )}
         <div className="actions">
           <button type="button" onClick={() => { window.location.hash = "/account/phone"; }}>Phone Number</button>
           <button type="button" onClick={() => { window.location.hash = "/account/password"; }}>Change Password</button>
