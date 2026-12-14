@@ -1,15 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { api, write, clearSession } from "../../app/api";
+import { useSelector } from "react-redux";
+import { api, clearSession } from "../../app/api";
 import { formatLabel } from "../../utils/formatLabel";
-import { setUser } from "../../app/store";
 export default function Account() {
-  const dispatch = useDispatch();
   const user = useSelector((s) => s.auth.user),
     [sessions, set] = useState([]),
-    [error, fail] = useState(""),
-    [phoneStatus, setPhoneStatus] = useState(""),
-    [savingPhone, setSavingPhone] = useState(false);
+    [error, fail] = useState("");
   const load = () =>
     api("users/me/sessions")
       .then(set)
@@ -17,33 +13,6 @@ export default function Account() {
   useEffect(() => {
     load();
   }, []);
-  async function updatePhone(e) {
-    e.preventDefault();
-    const phone = new FormData(e.currentTarget).get("phone");
-    setSavingPhone(true);
-    setPhoneStatus("");
-    fail("");
-    try {
-      dispatch(setUser(await write("users/me", { phone }, "PATCH")));
-      setPhoneStatus("Phone number updated.");
-    } catch (e) {
-      fail(e.message);
-    } finally {
-      setSavingPhone(false);
-    }
-  }
-  async function change(e) {
-    e.preventDefault();
-    try {
-      await write(
-        "auth/change-password",
-        Object.fromEntries(new FormData(e.target)),
-      );
-      clearSession();
-    } catch (e) {
-      fail(e.message);
-    }
-  }
   return (
     <>
       <h1>My Account</h1>
@@ -52,16 +21,10 @@ export default function Account() {
         <p>
           {user.email} · {formatLabel(user.role)}
         </p>
-        <form onSubmit={updatePhone}>
-          <label>
-            Phone number
-            <input name="phone" type="tel" autoComplete="tel" defaultValue={user.phone ?? ""}
-              aria-describedby="account-phone-hint" maxLength={32} required />
-            <small id="account-phone-hint">For India, enter 10 digits. For other countries, include + and the country code.</small>
-          </label>
-          <button className="primary" disabled={savingPhone}>Save phone number</button>
-          {phoneStatus && <p role="status">{phoneStatus}</p>}
-        </form>
+        <div className="actions">
+          <button type="button" onClick={() => { window.location.hash = "/account/phone"; }}>Phone Number</button>
+          <button type="button" onClick={() => { window.location.hash = "/account/password"; }}>Change Password</button>
+        </div>
         <h3>Active Sessions</h3>
         {sessions.map((s) => (
           <article key={s.id}>
@@ -85,16 +48,6 @@ export default function Account() {
             </button>
           </article>
         ))}
-        <form onSubmit={change}>
-          <h3>Change Password</h3>
-          {["current_password", "new_password", "confirm_password"].map((k) => (
-            <label key={k}>
-              {formatLabel(k)}
-              <input required name={k} type="password" />
-            </label>
-          ))}
-          <button className="primary">Update password</button>
-        </form>
         {error && <p role="alert">{error}</p>}
       </div>
     </>

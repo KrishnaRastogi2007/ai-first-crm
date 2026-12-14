@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.security import hash_password
@@ -373,8 +374,25 @@ async def test_crm_write_and_audit(monkeypatch):
             link = deliver.await_args.args[2].splitlines()[-1]
             token = parse_qs(urlsplit(link).fragment)["token"][0]
             reset = {"token": token, "new_password": "Another-password2!"}
+            for _ in range(2):
+                checked = await client.post("auth/reset-password/check", json={"token": token})
+                assert checked.status_code == 200
+                assert 0 < checked.json()["expires_in_seconds"] <= 1200
+            async with sessions.begin() as db:
+                await db.execute(text("""
+                    UPDATE password_resets SET expires_at = now() - interval '3 days'
+                    WHERE user_id = :user_id
+                """), {"user_id": admin.id})
+            assert (await client.post("auth/reset-password/check", json={"token": token})).status_code == 400
+            assert (await client.post("auth/reset-password", json=reset)).status_code == 400
+            assert (await client.get("users/me")).status_code == 200
+            assert (await client.post("auth/forgot-password", json={"email": email})).status_code == 202
+            assert await tasks.send_reset_email()
+            link = deliver.await_args.args[2].splitlines()[-1]
+            reset["token"] = parse_qs(urlsplit(link).fragment)["token"][0]
             assert (await client.post("auth/reset-password", json=reset)).status_code == 200
             assert (await client.post("auth/reset-password", json=reset)).status_code == 400
+            assert (await client.post("auth/reset-password/check", json={"token": reset["token"]})).status_code == 400
             assert (await client.get("users/me")).status_code == 401
             changed_login = await client.post("auth/login", data={"username": email, "password": reset["new_password"]})
             assert changed_login.status_code == 200

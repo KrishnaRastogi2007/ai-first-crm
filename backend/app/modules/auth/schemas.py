@@ -175,7 +175,10 @@ class ForgotPassword(BaseModel):
     email: EmailStr
 
 
-class ResetPassword(BaseModel):
+class ResetToken(BaseModel):
     token: str = Field(min_length=40, max_length=128)
+
+
+class ResetPassword(ResetToken):
     new_password: str = Field(min_length=12, max_length=80)
     validate_password = field_validator("new_password")(validate_password_rules)

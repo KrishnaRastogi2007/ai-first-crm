@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import {
   ContactRound,
@@ -15,6 +15,7 @@ import Login from "./features/auth/Login";
 import Workspace from "./pages/Workspace";
 import ChatPanel from "./components/ai/ChatPanel";
 import Account from "./features/account/Account";
+import AccountSettings from "./features/account/AccountSettings";
 import { logout } from "./app/api";
 import { formatLabel } from "./utils/formatLabel";
 const sections = [
@@ -26,6 +27,12 @@ const sections = [
   ["audit", "Audit History", ShieldCheck],
   ["account", "My Account", CircleUser],
 ];
+const accountPages = ["#/account", "#/account/phone", "#/account/password"];
+
+function readAccountPage() {
+  return accountPages.find((hash) => hash === window.location.hash);
+}
+
 export default function App() {
   const user = useSelector((s) => s.auth.user);
   return user ? <Shell key={user.id} user={user} /> : <Login />;
@@ -34,7 +41,14 @@ function Shell({ user }) {
   const [page, go] = useState(
       user.role === "compliance_officer" ? "account" : "hcps",
     ),
-    [menu, setMenu] = useState(false);
+    [menu, setMenu] = useState(false),
+    [accountPage, setAccountPage] = useState(readAccountPage);
+  useEffect(() => {
+    const sync = () => setAccountPage(readAccountPage());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  const activePage = accountPage ? "account" : page;
   const allowed = sections.filter(
     ([id]) =>
       id === "account" ||
@@ -42,7 +56,7 @@ function Shell({ user }) {
         (id !== "audit" || user.role === "admin") &&
         (id !== "users" || ["admin", "sales_manager"].includes(user.role))),
   );
-  const title = allowed.find(([id]) => id === page)[1];
+  const title = allowed.find(([id]) => id === activePage)[1];
   return (
     <div className="shell">
       <aside id="workspace-navigation" className={menu ? "open" : ""}>
@@ -53,10 +67,12 @@ function Shell({ user }) {
           {allowed.map(([id, label, Icon]) => (
             <button
               key={id}
-              className={page === id ? "active" : ""}
-              aria-current={page === id ? "page" : undefined}
+              className={activePage === id ? "active" : ""}
+              aria-current={activePage === id ? "page" : undefined}
               onClick={() => {
                 go(id);
+                if (id === "account") window.location.hash = "/account";
+                else if (readAccountPage()) window.location.hash = "";
                 setMenu(false);
               }}
             >
@@ -88,9 +104,11 @@ function Shell({ user }) {
           <strong>SVR CRM</strong>
         </header>
         <section className="body">
-          {page === "account" ? (
-            <Account />
-          ) : page === "chat" ? (
+          {activePage === "account" ? (
+            accountPage && accountPage !== "#/account"
+              ? <AccountSettings key={accountPage} phonePage={accountPage === "#/account/phone"} />
+              : <Account />
+          ) : activePage === "chat" ? (
             <ChatPanel />
           ) : (
             <Workspace key={page} page={page} title={title} user={user} />

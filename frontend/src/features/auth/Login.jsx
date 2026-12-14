@@ -7,17 +7,50 @@ export default function Login() {
   useEffect(() => {
     api("auth/registration-status").then(r => enableSignup(r.enabled)).catch(() => {});
   }, []);
-  const [mode, setMode] = useState(token ? "reset" : "login"),
+  const [mode, setMode] = useState(token !== null ? "reset" : "login"),
     [msg, message] = useState(""),
     [busy, setBusy] = useState(false),
-    [showPassword, setShowPassword] = useState(false);
+    [showPassword, setShowPassword] = useState(false),
+    [resetState, setResetState] = useState("checking"),
+    [checkAttempt, retryCheck] = useState(0);
+
+  useEffect(() => {
+    if (mode !== "reset") return;
+    const controller = new AbortController();
+    let expiry;
+    const started = performance.now();
+    setResetState("checking");
+    api("auth/reset-password/check", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+      signal: controller.signal,
+    })
+      .then(({ expires_in_seconds }) => {
+        if (controller.signal.aborted) return;
+        const remaining = expires_in_seconds * 1000 - (performance.now() - started);
+        setResetState(remaining > 0 ? "valid" : "invalid");
+        if (remaining > 0) expiry = setTimeout(() => setResetState("invalid"), remaining);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setResetState([400, 422].includes(err.status) ? "invalid" : "unavailable");
+        }
+      });
+    return () => {
+      controller.abort();
+      clearTimeout(expiry);
+    };
+  }, [mode, token, checkAttempt]);
+
   function changeMode(nextMode) {
+    if (mode === "reset") history.replaceState(null, "", location.pathname + location.search);
     setMode(nextMode);
     setShowPassword(false);
     message("");
   }
   async function submit(e) {
     e.preventDefault();
+    if (mode === "reset" && resetState !== "valid") return;
     const f = new FormData(e.target);
     setBusy(true);
     message("");
@@ -48,12 +81,12 @@ export default function Login() {
           token,
           new_password: f.get("password"),
         });
-        history.replaceState(null, "", "/");
         changeMode("login");
         message("Password updated. Sign in to continue.");
       }
     } catch (err) {
-      message(err.message);
+      if (mode === "reset" && err.status === 400) setResetState("invalid");
+      else message(err.message);
     } finally {
       setBusy(false);
     }
@@ -70,6 +103,31 @@ export default function Login() {
         </div>
       </section>
       <section className="signin">
+        {mode === "reset" && resetState !== "valid" ? (
+          <div>
+            <h2>Reset password</h2>
+            {resetState === "checking" && <p role="status">Checking your reset link…</p>}
+            {resetState === "invalid" && (
+              <>
+                <p role="alert">This reset link is invalid, expired, or already used.</p>
+                <button type="button" className="primary" onClick={() => changeMode("forgot")}>
+                  Request a new reset link
+                </button>
+              </>
+            )}
+            {resetState === "unavailable" && (
+              <>
+                <p role="alert">We couldn’t check your reset link. Please try again.</p>
+                <button type="button" className="primary" onClick={() => retryCheck((n) => n + 1)}>
+                  Try again
+                </button>
+              </>
+            )}
+            <div className="signin-links">
+              <button type="button" className="link" onClick={() => changeMode("login")}>Back to sign in</button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={submit} aria-labelledby="sign-in-heading">
           <h2 id="sign-in-heading">
             {mode === "register" ? "Create account" : mode === "login"
@@ -159,6 +217,7 @@ export default function Login() {
             </div>
           )}
         </form>
+        )}
       </section>
     </main>
   );

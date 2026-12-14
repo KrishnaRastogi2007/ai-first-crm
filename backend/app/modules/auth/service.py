@@ -362,6 +362,9 @@ class UserService:
         if user is not None and user.is_active:
             await self.repository.enqueue_reset(user)
 
+    async def reset_token_lifetime(self, token: str) -> float | None:
+        return await self.repository.reset_token_lifetime(sha256(token.encode()).hexdigest())
+
     async def reset_password(self, token: str, new_password: str) -> bool:
         row = await self.repository.consume_reset_token(sha256(token.encode()).hexdigest())
         if row is None:

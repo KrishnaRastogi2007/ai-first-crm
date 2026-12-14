@@ -384,6 +384,15 @@ class UserRepository:
         """), {"uid": user.id, "version": user.token_version, "digest": digest})
         await self.db.flush()
 
+    async def reset_token_lifetime(self, digest: str) -> float | None:
+        return await self.db.scalar(text("""
+            SELECT extract(epoch FROM (r.expires_at - now()))::double precision
+            FROM password_resets r
+            JOIN users u ON u.id = r.user_id
+            WHERE r.digest = :digest AND r.expires_at > now()
+              AND u.is_active AND u.token_version = r.token_version
+        """), {"digest": digest})
+
     async def consume_reset_token(self, digest: str):
         return (await self.db.execute(text("""
             DELETE FROM password_resets WHERE digest=:digest AND expires_at > now()
