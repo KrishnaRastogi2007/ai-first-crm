@@ -1,0 +1,98 @@
+.account-overview {
+  display: grid;
+  gap: 16px;
+  max-width: 850px;
+}
+
+.account-overview > h1,
+.account-panel h2 {
+  margin: 0;
+}
+
+.account-panel.card {
+  padding: clamp(16px, 3vw, 26px);
+}
+
+.account-profile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: 16px 24px;
+  margin: 18px 0 0;
+}
+
+.account-profile dt,
+.account-session small {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.account-profile dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.account-settings-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.account-settings-actions a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.account-settings-actions a:hover,
+.account-current-session {
+  background: var(--blue-soft);
+  color: var(--blue);
+}
+
+.account-settings-actions a:focus-visible {
+  outline: 3px solid #4385ff;
+  outline-offset: 2px;
+}
+
+.account-settings-actions a svg:last-child {
+  margin-inline-start: auto;
+}
+
+.account-session {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+}
+
+.account-session + .account-session {
+  border-top: 1px solid var(--border);
+}
+
+.account-session-details {
+  flex: 1 1 140px;
+  overflow-wrap: anywhere;
+}
+
+.account-session small {
+  display: block;
+  margin-top: 4px;
+}
+
+.account-current-session {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}

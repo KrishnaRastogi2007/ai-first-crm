@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import { ArrowRight, KeyRound, Monitor, Phone } from "lucide-react";
 import { api, clearSession } from "../../app/api";
 import { formatLabel } from "../../utils/formatLabel";
+import "./Account.css";
 export default function Account() {
   const user = useSelector((s) => s.auth.user),
-    [sessions, set] = useState([]),
+    [sessions, set] = useState(null),
     [error, fail] = useState("");
   const createdAt = user.created_at ? new Date(user.created_at) : null;
   const load = () =>
@@ -15,33 +17,45 @@ export default function Account() {
     load();
   }, []);
   return (
-    <>
+    <div className="account-overview">
       <h1>My Account</h1>
-      <div className="card">
-        <h2>{user.name}</h2>
-        <p>
-          {user.email} · {formatLabel(user.role)}
-        </p>
-        {createdAt && (
-          <p>
-            Created at:{" "}
-            <time dateTime={user.created_at}>
-              {createdAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-            </time>
-          </p>
-        )}
-        <div className="actions">
-          <button type="button" onClick={() => { window.location.hash = "/account/phone"; }}>Phone Number</button>
-          <button type="button" onClick={() => { window.location.hash = "/account/password"; }}>Change Password</button>
+      <section className="card account-panel" aria-labelledby="account-profile">
+        <h2 id="account-profile">{user.name}</h2>
+        <dl className="account-profile">
+          <div><dt>Email address</dt><dd>{user.email}</dd></div>
+          <div><dt>Role</dt><dd>{formatLabel(user.role)}</dd></div>
+          <div><dt>Phone number</dt><dd>{user.phone || "Not set"}</dd></div>
+          {createdAt && (
+            <div>
+              <dt>Created at</dt>
+              <dd><time dateTime={user.created_at}>
+                {createdAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+              </time></dd>
+            </div>
+          )}
+        </dl>
+      </section>
+      <section className="card account-panel" aria-labelledby="account-settings">
+        <h2 id="account-settings">Account Settings</h2>
+        <div className="account-settings-actions">
+          <a href="#/account/phone"><Phone size={19} aria-hidden="true" /> Phone Number <ArrowRight size={16} aria-hidden="true" /></a>
+          <a href="#/account/password"><KeyRound size={19} aria-hidden="true" /> Change Password <ArrowRight size={16} aria-hidden="true" /></a>
         </div>
-        <h3>Active Sessions</h3>
-        {sessions.map((s) => (
-          <article key={s.id}>
-            {s.device_name || "Device"}
-            {s.is_current && " · Current session"}
-            {" · IP address: "}
-            {s.ip_address || "Unavailable"}
+      </section>
+      <section className="card account-panel" aria-labelledby="account-sessions">
+        <h2 id="account-sessions">Active Sessions</h2>
+        {!sessions && !error && <p role="status">Loading sessions…</p>}
+        {sessions?.length === 0 && <p>No active sessions.</p>}
+        {sessions?.map((s) => (
+          <article className="account-session" key={s.id}>
+            <Monitor size={20} aria-hidden="true" />
+            <div className="account-session-details">
+              <strong>{s.device_name || "Device"}</strong>
+              {s.is_current && <span className="account-current-session">Current session</span>}
+              <small>IP address: {s.ip_address || "Unavailable"}</small>
+            </div>
             <button
+              type="button"
               onClick={async () => {
                 if (!confirm("Revoke this session?")) return;
                 try {
@@ -58,7 +72,7 @@ export default function Account() {
           </article>
         ))}
         {error && <p role="alert">{error}</p>}
-      </div>
-    </>
+      </section>
+    </div>
   );
 }
