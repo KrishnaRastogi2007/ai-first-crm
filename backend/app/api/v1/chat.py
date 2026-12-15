@@ -3,11 +3,11 @@ import asyncio
 import logging
 from hashlib import sha256
 from uuid import UUID
-from app.modules.chat.repository import recent_turns, save_turn, committed_actions
+from app.modules.chat.repository import recent_turns, save_turn, committed_actions, history_page
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_db
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, Query, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from langchain_core.messages import AIMessage, HumanMessage
 from pydantic import BaseModel, Field
@@ -33,6 +33,15 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     reply: str
+
+
+@router.get("/chat/history")
+async def chat_history(
+    before: int | None = Query(None, gt=0, le=9223372036854775807),
+    current_user=Depends(require_permission(Permission.CHAT_USE)),
+    db: AsyncSession = Depends(get_db),
+):
+    return await history_page(db, current_user.id, before)
 
 
 @router.post("/chat", response_model=ChatResponse, dependencies=[Depends(limit_chat)])
@@ -76,7 +85,10 @@ async def chat(
             key = sha256(f"{user_id}:{idempotency_key}".encode()).hexdigest()
             saved = await committed_actions(db, user_id, key)
             if saved:
-                return ChatResponse(reply=f"Saved {', '.join(saved)}. The AI reply was interrupted.")
+                reply = f"Saved {', '.join(saved)}. The AI reply was interrupted."
+                if data.conversation_id:
+                    await save_turn(db, params, message, reply)
+                return ChatResponse(reply=reply)
         if isinstance(exc, TimeoutError):
             raise HTTPException(504, "The AI request timed out") from None
         raise HTTPException(

@@ -13,6 +13,7 @@ from app.core.logging import setup_logging
 from app.health.router import router as health_router
 from app.integrations.mail import mail_is_configured
 from app.workers.tasks import run as run_mail_worker
+from app.workers.chat_retention import purge_expired_chats
 from app.workers.voice_retention import purge_expired_voice_data
 
 setup_logging(development=settings.APP_ENV == "development")
@@ -20,7 +21,7 @@ setup_logging(development=settings.APP_ENV == "development")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    workers = [asyncio.create_task(purge_expired_voice_data())]
+    workers = [asyncio.create_task(purge_expired_voice_data()), asyncio.create_task(purge_expired_chats())]
     if settings.MAIL_WORKER_IN_API and mail_is_configured():
         workers.append(asyncio.create_task(run_mail_worker()))
     try:

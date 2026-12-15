@@ -15,6 +15,7 @@ import Login from "./features/auth/Login";
 import Workspace from "./pages/Workspace";
 import ChatPanel from "./components/ai/ChatPanel";
 import Account from "./features/account/Account";
+import ChatHistory from "./features/account/ChatHistory";
 import AccountSettings from "./features/account/AccountSettings";
 import { logout } from "./app/api";
 import { formatLabel } from "./utils/formatLabel";
@@ -27,7 +28,7 @@ const sections = [
   ["audit", "Audit History", ShieldCheck],
   ["account", "My Account", CircleUser],
 ];
-const accountPages = ["#/account", "#/account/phone", "#/account/password"];
+const accountPages = ["#/account", "#/account/history", "#/account/phone", "#/account/password"];
 
 function readAccountPage() {
   return accountPages.find((hash) => hash === window.location.hash);
@@ -105,7 +106,9 @@ function Shell({ user }) {
         </header>
         <section className="body">
           {activePage === "account" ? (
-            accountPage && accountPage !== "#/account"
+            accountPage === "#/account/history"
+              ? (user.role === "compliance_officer" ? <Account /> : <ChatHistory />)
+              : accountPage && accountPage !== "#/account"
               ? <AccountSettings key={accountPage} phonePage={accountPage === "#/account/phone"} />
               : <Account />
           ) : activePage === "chat" ? (

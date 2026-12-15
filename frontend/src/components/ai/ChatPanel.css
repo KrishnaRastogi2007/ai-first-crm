@@ -1,0 +1,70 @@
+.assistant {
+  max-width: 960px;
+  min-width: 0;
+  color: #142744;
+}
+.assistant-heading, .assistant-actions, .assistant-heading h1, .assistant-heading a {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.assistant-heading, .assistant-actions {
+  justify-content: space-between;
+}
+.assistant-heading { margin-bottom: 18px; }
+.assistant-heading h1 { margin: 0; font-size: clamp(1.4rem, 3vw, 2rem); }
+.assistant-heading a, .assistant-heading svg { color: #124ec5; }
+.assistant-heading a { font-weight: 600; }
+.assistant-card { padding: clamp(14px, 3vw, 28px); }
+.assistant-thread {
+  max-height: 48vh;
+  overflow-y: auto;
+  padding: 4px;
+  margin-bottom: 16px;
+}
+.assistant-start {
+  padding: 24px 0;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.assistant-start h2 { width: 100%; margin: 0 0 8px; font-size: 1.25rem; }
+.assistant-start button { color: #12418d; background: #f3f7ff; border-color: #bfd3f5; }
+.assistant-message {
+  background: #f0f4fa;
+  color: #152e50;
+  padding: 14px 18px;
+  width: fit-content;
+  max-width: 92%;
+  margin: 14px 0 0;
+  border-radius: 14px 14px 14px 3px;
+  overflow-wrap: anywhere;
+}
+.assistant-message.mine {
+  margin-left: auto;
+  background: #154eae;
+  color: white;
+  border-radius: 14px 14px 3px 14px;
+}
+.assistant-message p { white-space: pre-wrap; margin: 5px 0 0; line-height: 1.65; font-size: 1.05rem; color: inherit; }
+.assistant-card textarea {
+  width: 100%;
+  min-height: 108px;
+  line-height: 1.5;
+  font-size: 1.05rem;
+  padding: 14px;
+  border: 1px solid #879bb8;
+  border-radius: 12px;
+  resize: vertical;
+}
+.assistant-actions { margin-top: 12px; }
+.assistant-actions small { color: #43546b; font-size: .93rem; }
+.assistant-actions button { min-height: 44px; }
+.assistant-history { min-width: 0; overflow-wrap: anywhere; }
+.assistant-history summary { cursor: pointer; font-weight: 600; line-height: 1.6; }
+.assistant-history time { display: inline-block; color: #174799; margin-right: 14px; font-size: .9rem; }
+@media (max-width: 560px) {
+  .assistant-actions button, .assistant-start button { width: 100%; }
+  .assistant-message { max-width: 100%; }
+}

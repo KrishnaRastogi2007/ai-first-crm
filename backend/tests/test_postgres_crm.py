@@ -81,6 +81,20 @@ async def test_crm_write_and_audit(monkeypatch):
             assert login.status_code == 200
             tokens = login.json()
             client.headers["Authorization"] = f"Bearer {tokens['access_token']}"
+            from app.modules.chat.repository import expire_chats
+            async with sessions.begin() as db:
+                await db.execute(text("""
+                    INSERT INTO chat_turns(user_id, conversation_id, question, reply, created_at)
+                    VALUES (:uid, 'a', 'recent', 'ok', now()),
+                           (:uid, 'b', 'expired', 'old', now()-interval '25 hours'),
+                           (:other, 'a', 'private', 'hidden', now())
+                """), {"uid": admin.id, "other": rep.id})
+            history = await client.get("chat/history")
+            assert [item["question"] for item in history.json()["items"]] == ["recent"]
+            async with sessions.begin() as db:
+                await expire_chats(db)
+                assert await db.scalar(text("SELECT count(*) FROM chat_turns WHERE user_id=:uid"),
+                                       {"uid": admin.id}) == 1
             assert (await client.get("users")).status_code == 200
             for filters in (
                 {"name": "REP_"},

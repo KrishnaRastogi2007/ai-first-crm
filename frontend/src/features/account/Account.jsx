@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import { ArrowRight, KeyRound, Monitor, Phone } from "lucide-react";
+import { ArrowRight, History, KeyRound, Monitor, Phone } from "lucide-react";
 import { api, clearSession } from "../../app/api";
 import { formatLabel } from "../../utils/formatLabel";
 import "./Account.css";
@@ -38,6 +38,9 @@ export default function Account() {
       <section className="card account-panel" aria-labelledby="account-settings">
         <h2 id="account-settings">Account Settings</h2>
         <div className="account-settings-actions">
+          {user.role !== "compliance_officer" && (
+            <a href="#/account/history"><History size={19} /> AI History · Last 24h <ArrowRight size={16} /></a>
+          )}
           <a href="#/account/phone"><Phone size={19} aria-hidden="true" /> Phone Number <ArrowRight size={16} aria-hidden="true" /></a>
           <a href="#/account/password"><KeyRound size={19} aria-hidden="true" /> Change Password <ArrowRight size={16} aria-hidden="true" /></a>
         </div>
