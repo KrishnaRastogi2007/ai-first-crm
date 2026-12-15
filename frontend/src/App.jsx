@@ -60,7 +60,7 @@ function Shell({ user }) {
       id === "account" ||
       (user.role === "compliance_officer" && ["audit", "hcps", "interactions", "followups", "users", "products", "mail"].includes(id)) ||
       (user.role !== "compliance_officer" &&
-        (!["audit", "mail", "products"].includes(id) || user.role === "admin") &&
+        (!["audit", "mail"].includes(id) || user.role === "admin") &&
         (id !== "users" || ["admin", "sales_manager"].includes(user.role))),
   );
   const title = allowed.find(([id]) => id === activePage)[1];
@@ -118,7 +118,7 @@ function Shell({ user }) {
               ? <AccountSettings key={accountPage} phonePage={accountPage === "#/account/phone"} />
               : <Account />
           ) : activePage === "products" ? (
-            <Products admin={user.role === "admin"} />
+            <Products role={user.role} />
           ) : activePage === "mail" ? (
             <MailDelivery remindersOnly={user.role === "compliance_officer"} />
           ) : activePage === "chat" ? (

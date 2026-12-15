@@ -1,0 +1,18 @@
+.product-picker {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f7faff;
+}
+.product-picker legend { font-weight: 650; }
+.product-picker input { width: 100%; margin-block: 6px; }
+.product-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  padding: 0;
+}
+.product-options button { text-align: left; overflow-wrap: anywhere; }

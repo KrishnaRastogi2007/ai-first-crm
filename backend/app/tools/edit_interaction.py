@@ -5,6 +5,7 @@ from typing import Any, Literal
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from app.modules.interaction.schemas import ProductIDs
 from app.tools.crm_request import crm_request
 
 
@@ -19,6 +20,7 @@ async def edit_interaction(
     notes: str | None = None,
     interaction_date: str | None = None,
     clear_notes: bool = False,
+    product_ids: ProductIDs | None = None,
     sentiment: Literal["positive", "neutral", "negative"] | None = None,
 ) -> dict[str, Any]:
     """Update an existing interaction.
@@ -48,6 +50,8 @@ async def edit_interaction(
     changes = {"interaction_type": interaction_type, "subject": subject,
                "notes": notes, "interaction_date": interaction_date, "sentiment": sentiment}
     payload = {key: value for key, value in changes.items() if value is not None}
+    if product_ids is not None:
+        payload["product_ids"] = product_ids
     if clear_notes:
         payload["notes"] = None
     if not payload:

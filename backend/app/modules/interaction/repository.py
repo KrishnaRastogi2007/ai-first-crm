@@ -40,6 +40,14 @@ class InteractionRepository:
 
         return items,total
 
+    async def approved_products(self, ids: list[int]) -> dict[int, dict]:
+        rows = await self.db.execute(text("""
+            SELECT id, name FROM products
+            WHERE id = ANY(CAST(:ids AS integer[])) AND status = 'approved'
+            ORDER BY id FOR SHARE
+        """), {"ids": ids})
+        return {row.id: {"id": row.id, "name": row.name} for row in rows}
+
     async def get_by_id(
         self, interaction_id: int, user_id: int | None = None, *, for_update: bool = False
     ):

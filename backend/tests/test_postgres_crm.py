@@ -151,8 +151,16 @@ async def test_crm_write_and_audit(monkeypatch):
                     assert edited.status_code == 200, edited.text
                     catalog = await client.get("products?q=revised&status=pending_review", headers=headers)
                     assert [(item["id"], item["has_photo"]) for item in catalog.json()["items"]] == [(product_id, True)]
+                    by_id = await client.get("products", params={"q": f"#{product_id}"}, headers=headers)
+                    assert [item["id"] for item in by_id.json()["items"]] == [product_id]
                     stored = await client.get(f"products/{product_id}/photo", headers=headers)
                     assert stored.status_code == 200 and stored.json()["image"].startswith("/9j/")
+                    approved = await client.put(f"products/{product_id}/compliance", headers=headers,
+                                                json={"status": "approved", "remark": "Internal review"})
+                    assert approved.status_code == 200
+                    draft = await client.post("products", json={"name": "Unapproved catalog item"})
+                    assert draft.status_code == 201
+                    draft_product_id = draft.json()["id"]
                     assert (await client.post("products", headers=headers, json={"name": "Blocked"})).status_code == 403
             logout = await client.post("auth/logout", json={"refresh_token": tokens["refresh_token"]})
             assert logout.status_code == 200
@@ -262,9 +270,11 @@ async def test_crm_write_and_audit(monkeypatch):
             data = {"hcp_id": hid, "subject": "Follow-up visit", "interaction_type": "Meeting"}
             assert (await client.post("interactions", json={**data, "notes": "x" * 64001})).status_code == 422
             key = {"Idempotency-Key": str(uuid4())}
-            created = await client.post("interactions", json=data, headers=key)
+            unavailable = await client.post("interactions", json={**data, "product_ids": [draft_product_id]})
+            assert unavailable.status_code == 422
+            created = await client.post("interactions", json={**data, "product_ids": [product_id]}, headers=key)
             assert created.status_code == 200
-            replay = await client.post("interactions", json=data, headers=key)
+            replay = await client.post("interactions", json={**data, "product_ids": [product_id]}, headers=key)
             assert replay.json()["id"] == created.json()["id"]
             iid = created.json()["id"]
             reviewed = await client.put(f"interactions/{iid}/compliance", headers=compliance_headers,
@@ -286,6 +296,8 @@ async def test_crm_write_and_audit(monkeypatch):
                 async def invoke(name, args, config=admin_config):
                     return await tools[name].ainvoke(args, config=config)
 
+                products = await invoke("search_products", {"name": "catalog item"}, rep_config)
+                assert [(item["id"], item["remark"]) for item in products["data"]["items"]] == [(product_id, "")]
                 hcp_result = await invoke("search_hcp", {"hcp_id": hid}, rep_config)
                 assert hcp_result["data"]["id"] == hid
                 hidden = await invoke("summarize_interaction", {"interaction_id": iid}, rep_config)
@@ -305,6 +317,7 @@ async def test_crm_write_and_audit(monkeypatch):
                 logged = await invoke(
                     "log_interaction",
                     {"hcp_id": hid, "subject": "Tool call", "interaction_type": "call", "notes": "Clear me",
+                     "product_ids": [product_id],
                      "details": {"topics": "Product discussion", "outcomes": "Requested information"}},
                     rep_config,
                 )
@@ -317,6 +330,8 @@ async def test_crm_write_and_audit(monkeypatch):
                 summary_source = await invoke("summarize_interaction", {"interaction_id": logged_id}, rep_config)
                 assert summary_source["data"]["details"]["outcomes"] == "Requested information"
                 assert edited["data"]["subject"] == "Tool call"
+                assert edited["data"]["discussed_products"] == [{"id": product_id, "name": "Revised catalog item"}]
+                assert summary_source["data"]["discussed_products"] == edited["data"]["discussed_products"]
                 scheduled = await invoke("follow_up", {"interaction_id": logged_id, "due_date": due_date}, rep_config)
                 assert scheduled["data"]["assigned_to"] == rep.id
             patch = {"notes": "First edit", "expected_updated_at": created.json()["updated_at"]}

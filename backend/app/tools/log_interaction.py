@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from app.modules.interaction.schemas import InteractionDetails
+from app.modules.interaction.schemas import InteractionDetails, ProductIDs
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
@@ -17,6 +17,7 @@ async def log_interaction(
     notes: str | None = None,
     interaction_date: datetime | None = None,
     details: InteractionDetails | None = None,
+    product_ids: ProductIDs | None = None,
 ) -> dict[str, Any]:
     """Create an interaction record for a healthcare professional.
 
@@ -40,6 +41,9 @@ async def log_interaction(
 
     if interaction_date is not None:
         payload["interaction_date"] = interaction_date.isoformat()
+
+    if product_ids is not None:
+        payload["product_ids"] = product_ids
 
     if details is not None:
         payload["details"] = details.model_dump(mode="json")

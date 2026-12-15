@@ -121,21 +121,37 @@ class ProductDecision(BaseModel):
     remark: str = Field(default="", max_length=4000)
 
 
-@router.get("/products", dependencies=[Depends(require_roles("admin", "compliance_officer"))])
+PRODUCT_READ_ROLES = ("admin", "compliance_officer", "sales_manager", "field_representative")
+
+
+@router.get("/products")
 async def products(
     page: int = Query(1, ge=1, le=100000),
     q: str = Query("", max_length=150),
     status: Literal["pending_review", "approved", "rejected"] | None = None,
+    user=Depends(require_roles(*PRODUCT_READ_ROLES)),
     db=Depends(get_db),
 ):
+    internal = user.role in {"admin", "compliance_officer"}
+    if not internal and status not in (None, "approved"):
+        raise HTTPException(403, "Only approved products are visible")
+    query = q.strip()
+    id_text = query.removeprefix("#")
+    product_id = None
+    if id_text.isascii() and id_text.isdecimal() and len(id_text) <= 10:
+        value = int(id_text)
+        if 0 < value <= 2147483647:
+            product_id = value
     rows = (await db.execute(text("""
-        SELECT id, name, pricing, specifications, brochure_url, status, remark,
+        SELECT id, name, pricing, specifications, brochure_url, status,
+               CASE WHEN :internal THEN remark ELSE '' END AS remark,
                photo IS NOT NULL AS has_photo
         FROM products
-        WHERE strpos(lower(name), lower(:q)) > 0
+        WHERE (id = :product_id OR strpos(lower(name), lower(:q)) > 0)
           AND (CAST(:status AS text) IS NULL OR status=:status)
         ORDER BY id DESC LIMIT 21 OFFSET :offset
-    """), {"offset": (page - 1) * 20, "q": q.strip(), "status": status})).mappings().all()
+    """), {"offset": (page - 1) * 20, "q": query, "product_id": product_id,
+           "status": status if internal else "approved", "internal": internal})).mappings().all()
     return {"items": rows[:20], "has_more": len(rows) > 20}
 
 
@@ -152,9 +168,11 @@ async def add_product(product: ProductInput, user=Depends(require_roles("admin")
     return {"id": product_id}
 
 
-@router.get("/products/{product_id}/photo", dependencies=[Depends(require_roles("admin", "compliance_officer"))])
-async def product_photo(product_id: int, db=Depends(get_db)):
-    photo = await db.scalar(text("SELECT photo FROM products WHERE id=:id"), {"id": product_id})
+@router.get("/products/{product_id}/photo")
+async def product_photo(product_id: int, user=Depends(require_roles(*PRODUCT_READ_ROLES)), db=Depends(get_db)):
+    photo = await db.scalar(text("""
+        SELECT photo FROM products WHERE id=:id AND (:internal OR status='approved')
+    """), {"id": product_id, "internal": user.role in {"admin", "compliance_officer"}})
     if photo is None:
         raise HTTPException(404, "Photo not found")
     return {"image": base64.b64encode(photo).decode("ascii")}

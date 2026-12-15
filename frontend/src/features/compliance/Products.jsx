@@ -94,7 +94,9 @@ function ProductPhoto({ id, name }) {
     <p role="status">Loading photo...</p>;
 }
 
-export default function Products({ admin }) {
+export default function Products({ role }) {
+  const admin = role === "admin";
+  const reviewer = role === "compliance_officer";
   const [name, setName] = useState("");
   const [status, setStatus] = useState("");
   const [opened, setOpened] = useState(null);
@@ -109,12 +111,13 @@ export default function Products({ admin }) {
     let active = true;
     setResult(null);
     const params = new URLSearchParams({ page, q: name });
-    if (status) params.set("status", status);
+    if (!admin && !reviewer) params.set("status", "approved");
+    else if (status) params.set("status", status);
     api("products?" + params)
       .then(data => { if (active) setResult(data); })
       .catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [page, version, name, status]);
+  }, [page, version, name, status, admin, reviewer]);
 
   async function save(path, values, method) {
     setBusy(true);
@@ -143,20 +146,20 @@ export default function Products({ admin }) {
       }} />
     </details>}
     <div className="card compliance-filters">
-      <label>Search by name<input type="search" value={name} maxLength={150}
+      <label>Search by product ID or name<input type="search" value={name} maxLength={150}
         onChange={e => { setName(e.target.value); setPage(1); }} /></label>
-      <label>Review status<select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
+      {(admin || reviewer) && <label>Review status<select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
         <option value="">All statuses</option>
         <option value="pending_review">Pending Review</option>
         <option value="approved">Approved</option>
         <option value="rejected">Rejected</option>
-      </select></label>
+      </select></label>}
     </div>
     {!result && !error && <p role="status">Loading catalog…</p>}
     {result?.items.length === 0 && <p className="card">No products have been added.</p>}
     {result?.items.map(product => <details className="card compliance-panel" key={product.id} open={opened === product.id}
       onToggle={e => { if (e.currentTarget.open) setOpened(product.id); else setOpened(id => id === product.id ? null : id); }}>
-      <summary><strong>{product.name}</strong> · <span data-review={product.status}>{product.status.replaceAll("_", " ")}</span></summary>
+      <summary><strong>#{product.id} · {product.name}</strong> · <span data-review={product.status}>{product.status.replaceAll("_", " ")}</span></summary>
       {opened === product.id && product.has_photo && <ProductPhoto id={product.id} name={product.name} />}
       <dl>
         <dt>Pricing</dt><dd>{product.pricing || "Not provided"}</dd>
@@ -173,7 +176,7 @@ export default function Products({ admin }) {
           setEditing(null);
           return true;
         }} />}
-      </> :
+      </> : reviewer &&
        <ProductReview product={product} busy={busy}
          onSave={(status, remark) => save(`products/${product.id}/compliance`, { status, remark }, "PUT")} />}
     </details>)}

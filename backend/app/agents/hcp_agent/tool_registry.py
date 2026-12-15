@@ -17,6 +17,7 @@ Registry = available tools ki list
 from langchain_core.tools import BaseTool
 
 from app.tools.search_hcp import search_hcp
+from app.tools.search_products import search_products
 from app.tools.log_interaction import log_interaction
 from app.tools.edit_interaction import edit_interaction
 from app.tools.follow_up import follow_up
@@ -33,6 +34,7 @@ HCP_TOOLS: list[BaseTool] = [
     interaction_history,
     search_interaction,
     summarize_interaction,
+    search_products,
 ]
 
 

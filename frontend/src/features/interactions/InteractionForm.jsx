@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import AudioPanel from "./AudioPanel";
+import ProductPicker from "./ProductPicker";
 import ChatPanel from "../../components/ai/ChatPanel";
 import { api, write } from "../../app/api";
 import { formatLabel } from "../../utils/formatLabel";
@@ -105,6 +106,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
   const [query, search] = useState(""),
     [matches, list] = useState([]),
     [hcp, select] = useState(null);
+  const [products, setProducts] = useState([]);
   const [subject, title] = useState(""),
     [kind, type] = useState("meeting"),
     [date, time] = useState("");
@@ -164,6 +166,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
           {
             hcp_id: hcp.id,
             subject,
+            product_ids: products.map(product => product.id),
             interaction_type: kind,
             interaction_date: date ? new Date(date).toISOString() : null,
             notes,
@@ -229,6 +232,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
         {!voiceOnly && <form onSubmit={save}>
           <fieldset disabled={busy || voiceBusy}>
             <legend>Manual interaction details</legend>
+            <ProductPicker products={products} onChange={setProducts} disabled={busy} />
             <label>
               Subject
               <input

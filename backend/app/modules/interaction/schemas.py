@@ -60,6 +60,14 @@ class PlannedAction(BaseModel):
     due_date: AwareDatetime
 
 
+ProductIDs = Annotated[list[Annotated[int, Field(gt=0, le=2147483647)]], Field(max_length=20)]
+
+
+class DiscussedProduct(BaseModel):
+    id: int
+    name: str
+
+
 class InteractionCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     hcp_id: int = Field(gt=0)
@@ -68,6 +76,7 @@ class InteractionCreate(BaseModel):
     notes: str | None = Field(default=None, max_length=64000)
     interaction_date: AwareDatetime | None = None
     details: InteractionDetails | None = None
+    product_ids: ProductIDs = Field(default_factory=list)
     followups: list[PlannedAction] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode="after")
@@ -88,6 +97,7 @@ class InteractionResponse(BaseModel):
     interaction_type: str
     subject: str
     notes: str | None
+    discussed_products: list[DiscussedProduct] | None = None
     meeting_summary: str | None = None
     details: InteractionDetails | None = None
     interaction_date: datetime
@@ -98,6 +108,7 @@ class InteractionResponse(BaseModel):
 class InteractionPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     expected_updated_at: AwareDatetime
+    product_ids: ProductIDs | None = None
     sentiment: Literal["positive", "neutral", "negative"] | None = None
     subject: str | None = Field(default=None, min_length=1, max_length=500)
     interaction_type: InteractionType | None = None

@@ -30,6 +30,7 @@ class Interaction(Base):
 
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     meeting_summary: Mapped[str | None] = mapped_column(Text)
+    discussed_products: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True))
     details: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
     interaction_date: Mapped[datetime] = mapped_column(

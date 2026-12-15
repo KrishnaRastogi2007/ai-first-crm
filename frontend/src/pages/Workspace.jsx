@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api, write } from "../app/api";
 import AudioPanel from "../features/interactions/AudioPanel";
+import ProductPicker from "../features/interactions/ProductPicker";
 import InteractionForm from "../features/interactions/InteractionForm";
 import ReviewPanel from "../features/compliance/ReviewPanel";
 import SpecializationPicker from "../features/hcps/SpecializationPicker";
@@ -89,6 +90,9 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
   return (
     <div>
       <h3>{record.subject}</h3>
+      {record.discussed_products?.length > 0 && (
+        <p><strong>Products discussed:</strong> {record.discussed_products.map(product => product.name).join(", ")}</p>
+      )}
       <p>
         {label(record.interaction_type)} ·{" "}
         {show("interaction_date", record.interaction_date)} · HCP #
@@ -251,6 +255,11 @@ export default function Workspace({ page, title, user }) {
     const raw = Object.fromEntries(new FormData(e.target));
     const body = {};
     for (const [k, rawValue] of Object.entries(raw)) {
+      if (k === "product_ids") {
+        const previous = JSON.stringify((record?.discussed_products ?? []).map(product => product.id));
+        if (rawValue !== previous) body[k] = JSON.parse(rawValue);
+        continue;
+      }
       if (k === "specialization_ids") {
         const previous = JSON.stringify((record?.specializations ?? []).map(({ id }) => id));
         if (mode === "create" || previous !== rawValue) body[k] = JSON.parse(rawValue);
@@ -782,6 +791,9 @@ export default function Workspace({ page, title, user }) {
                   )}
                 </label>
               ))}
+              {page === "interactions" && mode === "edit" && (
+                <ProductPicker key={record.id} initial={record.discussed_products ?? []} disabled={busy} />
+              )}
               {page === "hcps" && ["create", "edit"].includes(mode) && (
                 <SpecializationPicker selected={record?.specializations} legacy={record?.specialty}
                   admin={user.role === "admin"} disabled={busy} />

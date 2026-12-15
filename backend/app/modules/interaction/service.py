@@ -47,6 +47,17 @@ class InteractionService:
         if hcp is None:
             raise HTTPException(status_code=404, detail="HCP Not Found")
 
+    async def _discussed_products(self, ids: list[int], existing: list[dict] | None = None):
+        # Keep historical names and validate only newly selected catalog entries.
+        ordered_ids = list(dict.fromkeys(ids))
+        snapshots = {item["id"]: item for item in existing or []}
+        new_ids = [product_id for product_id in ordered_ids if product_id not in snapshots]
+        if new_ids:
+            snapshots.update(await self.repository.approved_products(new_ids))
+        if any(product_id not in snapshots for product_id in ordered_ids):
+            raise HTTPException(422, "Choose approved products from the catalog")
+        return [snapshots[product_id] for product_id in ordered_ids] or None
+
     async def create_interaction(
         self, interaction_data: InteractionCreate, user_id: int, owner_id: int | None = None,
         idempotency_key: str | None = None,
@@ -61,6 +72,8 @@ class InteractionService:
                 omitted.add("details")
             if not interaction_data.followups:
                 omitted.add("followups")
+            if not interaction_data.product_ids:
+                omitted.add("product_ids")
             exclude = dict.fromkeys(omitted, True)
             if interaction_data.details is not None:
                 exclude["details"] = {"voice_facts"}
@@ -78,6 +91,7 @@ class InteractionService:
             interaction_type=interaction_data.interaction_type,
             subject=interaction_data.subject,
             notes=interaction_data.notes,
+            discussed_products=await self._discussed_products(interaction_data.product_ids),
             details=interaction_data.details.model_dump() if interaction_data.details else None,
             interaction_date=interaction_data.interaction_date,
         )
@@ -100,6 +114,10 @@ class InteractionService:
         interaction.hcp_id = interaction_data.hcp_id
         interaction.interaction_type = interaction_data.interaction_type
         interaction.subject = interaction_data.subject
+        if "product_ids" in interaction_data.model_fields_set:
+            interaction.discussed_products = await self._discussed_products(
+                interaction_data.product_ids, interaction.discussed_products,
+            )
         if "notes" in interaction_data.model_fields_set:
             interaction.notes = interaction_data.notes
         if interaction_data.interaction_date is not None:
@@ -135,6 +153,10 @@ class InteractionService:
         fields = patch.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
         if not fields or any(value is None and key != "notes" for key, value in fields.items()):
             raise HTTPException(422, "Provide at least one valid field to edit")
+        if "product_ids" in fields:
+            current.discussed_products = await self._discussed_products(
+                fields.pop("product_ids"), current.discussed_products,
+            )
         sentiment = fields.pop("sentiment", None)
         if sentiment is not None:
             current.details = {**(current.details or {}), "sentiment": sentiment}
