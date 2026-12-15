@@ -98,6 +98,7 @@ class InteractionResponse(BaseModel):
 class InteractionPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     expected_updated_at: AwareDatetime
+    sentiment: Literal["positive", "neutral", "negative"] | None = None
     subject: str | None = Field(default=None, min_length=1, max_length=500)
     interaction_type: InteractionType | None = None
     notes: str | None = Field(default=None, max_length=64000)

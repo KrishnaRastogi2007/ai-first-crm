@@ -12,7 +12,7 @@ Database se HCP search.
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
-import httpx
+from app.tools.crm_request import crm_request, tool_result
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import Field
@@ -54,6 +54,7 @@ async def search_hcp(
 
     if not isinstance(access_token, str) or not access_token.strip():
         return {
+            "success": False,
             "error": "Authentication context is missing. Please authenticate first."
         }
 
@@ -62,7 +63,7 @@ async def search_hcp(
     app_env = settings.APP_ENV.lower()
 
     if not base_url:
-        return {"error": "HCP API is not configured."}
+        return {"success": False, "error": "HCP API is not configured."}
 
     parsed_url = urlsplit(base_url)
 
@@ -74,17 +75,15 @@ async def search_hcp(
         or parsed_url.query
         or parsed_url.fragment
     ):
-        return {"error": "HCP API configuration is invalid."}
+        return {"success": False, "error": "HCP API configuration is invalid."}
 
     if app_env == "production" and parsed_url.scheme != "https":
-        return {"error": "HTTPS is required for the HCP API in production."}
+        return {"success": False, "error": "HTTPS is required for the HCP API in production."}
 
     # 3. Choose ID lookup or filtered search.
     if hcp_id is not None:
-        url = f"{base_url}/api/v1/hcps/{hcp_id}"
         params = None
     else:
-        url = f"{base_url}/api/v1/hcps"
 
         params: dict[str, str | int | bool] = {
             "page": page,
@@ -108,83 +107,5 @@ async def search_hcp(
         if keyword is not None and keyword.strip():
             params["keyword"] = keyword.strip()
 
-    # 4. Forward the user's token to the API.
-    headers = {
-        "Authorization": f"Bearer {access_token.strip()}",
-        "Accept": "application/json",
-    }
-
-    # 5. Send request with a finite timeout.
-    try:
-        async with httpx.AsyncClient(
-            timeout=httpx.Timeout(10.0, connect=3.0),
-            follow_redirects=False,
-        ) as client:
-            response = await client.get(
-                url,
-                params=params,
-                headers=headers,
-            )
-
-        # 6. Handle API errors safely.
-        if response.status_code == 401:
-            return {
-                "error": "Authentication failed. Please sign in again."
-            }
-
-        if response.status_code == 403:
-            return {
-                "error": "You are not authorized to access these HCP records."
-            }
-
-        if response.status_code == 404:
-            return {
-                "error": (
-                    f"HCP with ID {hcp_id} was not found."
-                    if hcp_id is not None
-                    else "The requested resource was not found."
-                )
-            }
-
-        if response.status_code == 422:
-            return {
-                "error": "The HCP API rejected the request parameters."
-            }
-
-        if response.status_code == 429:
-            return {
-                "error": "Too many requests. Please try again later."
-            }
-
-        if response.status_code >= 500:
-            return {
-                "error": "The HCP API is temporarily unavailable."
-            }
-
-        response.raise_for_status()
-
-        try:
-            data = response.json()
-        except ValueError:
-            return {
-                "error": "The HCP API returned an invalid response."
-            }
-
-        return {
-            "success": True,
-            "data": data,
-        }
-
-    except httpx.TimeoutException:
-        return {"error": "The HCP API request timed out."}
-
-    except httpx.RequestError:
-        return {
-            "error": (
-                "Could not connect to the HCP API. "
-                "Check its configuration and availability."
-            )
-        }
-
-    except httpx.HTTPStatusError:
-        return {"error": "The HCP API request failed."}
+    path = f"hcps/{hcp_id}" if hcp_id is not None else "hcps"
+    return tool_result(await crm_request(config, "GET", path, params=params))

@@ -236,11 +236,11 @@ async def test_crm_write_and_audit(monkeypatch):
                 hidden = await invoke("summarize_interaction", {"interaction_id": iid}, rep_config)
                 assert hidden["status"] == 404
                 visible = await invoke("summarize_interaction", {"interaction_id": iid})
-                assert visible["subject"] == data["subject"]
+                assert visible["data"]["subject"] == data["subject"]
                 history = await invoke("interaction_history", {"hcp_id": hid, "limit": 1}, rep_config)
-                assert history["items"] == [] and history["limit"] == 1
+                assert history["data"]["items"] == [] and history["data"]["limit"] == 1
                 search = await invoke("search_interaction", {"subject": data["subject"], "limit": 1})
-                assert [item["id"] for item in search["items"]] == [iid]
+                assert [item["id"] for item in search["data"]["items"]] == [iid]
                 rejected = await invoke(
                     "edit_interaction", {"interaction_id": iid, "subject": "Forbidden"}, rep_config,
                 )
@@ -249,16 +249,21 @@ async def test_crm_write_and_audit(monkeypatch):
                 assert rejected["status"] == 404
                 logged = await invoke(
                     "log_interaction",
-                    {"hcp_id": hid, "subject": "Tool call", "interaction_type": "call", "notes": "Clear me"},
+                    {"hcp_id": hid, "subject": "Tool call", "interaction_type": "call", "notes": "Clear me",
+                     "details": {"topics": "Product discussion", "outcomes": "Requested information"}},
                     rep_config,
                 )
                 assert logged["data"]["user_id"] == rep.id
                 logged_id = logged["data"]["id"]
-                edited = await invoke("edit_interaction", {"interaction_id": logged_id, "clear_notes": True}, rep_config)
+                edited = await invoke("edit_interaction", {"interaction_id": logged_id, "clear_notes": True, "sentiment": "positive"}, rep_config)
                 assert edited["data"]["notes"] is None
+                assert edited["data"]["details"]["sentiment"] == "positive"
+                assert edited["data"]["details"]["topics"] == "Product discussion"
+                summary_source = await invoke("summarize_interaction", {"interaction_id": logged_id}, rep_config)
+                assert summary_source["data"]["details"]["outcomes"] == "Requested information"
                 assert edited["data"]["subject"] == "Tool call"
                 scheduled = await invoke("follow_up", {"interaction_id": logged_id, "due_date": due_date}, rep_config)
-                assert scheduled["assigned_to"] == rep.id
+                assert scheduled["data"]["assigned_to"] == rep.id
             patch = {"notes": "First edit", "expected_updated_at": created.json()["updated_at"]}
             assert (await client.patch(f"interactions/{iid}", json=patch,
                                        headers={"X-CRM-Tool": "forged"})).status_code == 200

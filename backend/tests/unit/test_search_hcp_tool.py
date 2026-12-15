@@ -37,10 +37,10 @@ async def test_search_hcp_passes_email_filter(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = mock_client_class.return_value.__aenter__.return_value
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {
@@ -52,11 +52,11 @@ async def test_search_hcp_passes_email_filter(
 
     assert result["success"] is True
 
-    params = mock_client.get.await_args.kwargs["params"]
+    params = mock_client.request.await_args.kwargs["params"]
     assert params["email"] == "amit.sharma@example.com"
     assert params["email_exact"] is True
 
-    headers = mock_client.get.await_args.kwargs["headers"]
+    headers = mock_client.request.await_args.kwargs["headers"]
     assert headers["Authorization"] == "Bearer test-access-token"
 
 
@@ -72,10 +72,10 @@ async def test_search_hcp_passes_organization_filter(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = mock_client_class.return_value.__aenter__.return_value
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {
@@ -87,7 +87,7 @@ async def test_search_hcp_passes_organization_filter(
 
     assert result["success"] is True
 
-    params = mock_client.get.await_args.kwargs["params"]
+    params = mock_client.request.await_args.kwargs["params"]
     assert params["organization"] == "City Heart Clinic"
     assert params["organization_exact"] is True
 
@@ -104,10 +104,10 @@ async def test_search_hcp_passes_partial_filters(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = mock_client_class.return_value.__aenter__.return_value
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {
@@ -121,7 +121,7 @@ async def test_search_hcp_passes_partial_filters(
 
     assert result["success"] is True
 
-    params = mock_client.get.await_args.kwargs["params"]
+    params = mock_client.request.await_args.kwargs["params"]
     assert params["email"] == "amit.sharma"
     assert params["email_exact"] is False
     assert params["organization"] == "Heart Clinic"
@@ -147,21 +147,21 @@ async def test_search_hcp_handles_unauthorized(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {"email": "amit.sharma@example.com"},
             config=tool_config,
         )
 
-    assert result == {
-        "error": "Authentication failed. Please sign in again."
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
+    assert result["status"] == 401
 
 
 
@@ -180,21 +180,21 @@ async def test_search_hcp_handles_forbidden(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {"email": "amit.sharma@example.com"},
             config=tool_config,
         )
 
-    assert result == {
-        "error": "You are not authorized to access these HCP records."
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
+    assert result["status"] == 403
 
 
 
@@ -213,21 +213,21 @@ async def test_search_hcp_handles_rate_limit(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {"email": "amit.sharma@example.com"},
             config=tool_config,
         )
 
-    assert result == {
-        "error": "Too many requests. Please try again later."
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
+    assert result["status"] == 429
 
 
 @pytest.mark.asyncio
@@ -245,21 +245,21 @@ async def test_search_hcp_handles_server_error(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {"email": "amit.sharma@example.com"},
             config=tool_config,
         )
 
-    assert result == {
-        "error": "The HCP API is temporarily unavailable."
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
+    assert result["status"] == 500
 
 
 @pytest.mark.asyncio
@@ -268,12 +268,12 @@ async def test_search_hcp_handles_timeout(
     mock_settings,
 ):
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(
+        mock_client.request = AsyncMock(
             side_effect=httpx.TimeoutException(
                 "Request timed out"
             )
@@ -284,9 +284,8 @@ async def test_search_hcp_handles_timeout(
             config=tool_config,
         )
 
-    assert result == {
-        "error": "The HCP API request timed out."
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
 
 
 @pytest.mark.asyncio
@@ -295,12 +294,12 @@ async def test_search_hcp_handles_connection_error(
     mock_settings,
 ):
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(
+        mock_client.request = AsyncMock(
             side_effect=httpx.ConnectError(
                 "Connection refused"
             )
@@ -311,12 +310,8 @@ async def test_search_hcp_handles_connection_error(
             config=tool_config,
         )
 
-    assert result == {
-        "error": (
-            "Could not connect to the HCP API. "
-            "Check its configuration and availability."
-        )
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
 
 
 @pytest.mark.asyncio
@@ -334,21 +329,21 @@ async def test_search_hcp_handles_not_found(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {"email": "missing@example.com"},
             config=tool_config,
         )
 
-    assert result == {
-        "error": "The requested resource was not found."
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
+    assert result["status"] == 404
 
 
 @pytest.mark.asyncio
@@ -366,21 +361,21 @@ async def test_search_hcp_handles_validation_error(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {"email": "amit.sharma@example.com"},
             config=tool_config,
         )
 
-    assert result == {
-        "error": "The HCP API rejected the request parameters."
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
+    assert result["status"] == 422
 
 
 @pytest.mark.asyncio
@@ -399,21 +394,20 @@ async def test_search_hcp_handles_invalid_json(
     )
 
     with patch(
-        "app.tools.search_hcp.httpx.AsyncClient",
+        "app.tools.crm_request.httpx.AsyncClient",
     ) as mock_client_class:
         mock_client = (
             mock_client_class.return_value.__aenter__.return_value
         )
-        mock_client.get = AsyncMock(return_value=mock_response)
+        mock_client.request = AsyncMock(return_value=mock_response)
 
         result = await search_hcp.ainvoke(
             {"email": "amit.sharma@example.com"},
             config=tool_config,
         )
 
-    assert result == {
-        "error": "The HCP API returned an invalid response."
-    }
+    assert result["success"] is False
+    assert isinstance(result["error"], str) and result["error"]
 
 
 @pytest.mark.asyncio
@@ -426,6 +420,7 @@ async def test_search_hcp_handles_missing_access_token(
     )
 
     assert result == {
+        "success": False,
         "error": (
             "Authentication context is missing. "
             "Please authenticate first."

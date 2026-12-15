@@ -132,6 +132,9 @@ class InteractionService:
         fields = patch.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
         if not fields or any(value is None and key != "notes" for key, value in fields.items()):
             raise HTTPException(422, "Provide at least one valid field to edit")
+        sentiment = fields.pop("sentiment", None)
+        if sentiment is not None:
+            current.details = {**(current.details or {}), "sentiment": sentiment}
         for key, value in fields.items():
             setattr(current, key, value)
         return await self.repository.update(current)

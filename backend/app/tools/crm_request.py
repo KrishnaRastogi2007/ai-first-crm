@@ -1,3 +1,4 @@
+"""Authenticated transport shared by CRM agent tools; no business rules live here."""
 import httpx
 from langchain_core.runnables import RunnableConfig
 
@@ -6,7 +7,7 @@ from app.core.config import settings
 
 async def crm_request(config: RunnableConfig, method: str, path: str, **kwargs) -> dict:
     token = config.get("configurable", {}).get("__crm_access_token")
-    if not token:
+    if not isinstance(token, str) or not token.strip():
         return {"error": "Authentication required"}
     url = settings.API_BASE_URL.rstrip("/") + "/api/v1/" + path
     if settings.APP_ENV == "production" and not url.startswith("https://"):
@@ -14,7 +15,7 @@ async def crm_request(config: RunnableConfig, method: str, path: str, **kwargs) 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(10, connect=3),
                                      follow_redirects=False) as client:
-            headers = {"Authorization": f"Bearer {token}"}
+            headers = {"Authorization": f"Bearer {token.strip()}"}
             key = config.get("configurable", {}).get("idempotency_key")
             if method == "POST" and key:
                 headers["Idempotency-Key"] = key
@@ -37,3 +38,10 @@ async def crm_request(config: RunnableConfig, method: str, path: str, **kwargs) 
         return {"error": message, "status": status}
     except (httpx.RequestError, ValueError):
         return {"error": "CRM response unavailable"}
+
+
+def tool_result(result: dict) -> dict:
+    """Expose one predictable result envelope to the model."""
+    if "error" in result:
+        return {"success": False, **result}
+    return {"success": True, "data": result}
