@@ -136,6 +136,23 @@ async def test_crm_write_and_audit(monkeypatch):
                     reviewed = await client.put(f"products/{product_id}/compliance", headers=headers,
                                                 json={"status": "approved"})
                     assert reviewed.status_code == 200, reviewed.text
+                    from base64 import b64encode
+                    from io import BytesIO
+                    from PIL import Image
+
+                    image = BytesIO()
+                    Image.new("RGB", (32, 32), "blue").save(image, "PNG")
+                    photo = b64encode(image.getvalue()).decode()
+                    assert (await client.put(f"products/{product_id}", headers=headers,
+                                             json={"name": "Forbidden", "photo": photo})).status_code == 403
+                    invalid = await client.put(f"products/{product_id}", json={"name": "Invalid", "photo": "not-image"})
+                    assert invalid.status_code == 422
+                    edited = await client.put(f"products/{product_id}", json={"name": "Revised catalog item", "photo": photo})
+                    assert edited.status_code == 200, edited.text
+                    catalog = await client.get("products?q=revised&status=pending_review", headers=headers)
+                    assert [(item["id"], item["has_photo"]) for item in catalog.json()["items"]] == [(product_id, True)]
+                    stored = await client.get(f"products/{product_id}/photo", headers=headers)
+                    assert stored.status_code == 200 and stored.json()["image"].startswith("/9j/")
                     assert (await client.post("products", headers=headers, json={"name": "Blocked"})).status_code == 403
             logout = await client.post("auth/logout", json={"refresh_token": tokens["refresh_token"]})
             assert logout.status_code == 200

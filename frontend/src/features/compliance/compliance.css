@@ -9,3 +9,13 @@
 [data-review] { text-transform: capitalize; }
 [data-review="verified"], [data-review="approved"] { color: #087052; }
 [data-review="flagged"], [data-review="rejected"] { color: #a12625; }
+
+.product-photo {
+  width: min(100%, 300px);
+  max-height: 260px;
+  object-fit: contain;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-top: 12px;
+}

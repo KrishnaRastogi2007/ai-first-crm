@@ -237,3 +237,5 @@ xxhash==4.1.0
     #   langsmith
 zstandard==0.25.0
     # via langsmith
+
+Pillow==13.0.0

@@ -1,5 +1,11 @@
 """Read and record internal compliance decisions."""
+import base64
+import binascii
 import json
+from io import BytesIO
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+from starlette.concurrency import run_in_threadpool
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -71,12 +77,35 @@ async def save_review(interaction_id: int, review: Review,
     return await read_review(interaction_id, user, db)
 
 
+MAX_PHOTO_BYTES = 3 * 1024 * 1024
+
+
+def normalize_photo(encoded: str) -> bytes:
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+        if len(raw) > MAX_PHOTO_BYTES:
+            raise HTTPException(413, "Photo must be 3 MB or smaller")
+        with Image.open(BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as source:
+            if source.width * source.height > 16_000_000:
+                raise HTTPException(422, "Photo exceeds 16 megapixels")
+            image = ImageOps.exif_transpose(source).convert("RGBA")
+            image.thumbnail((960, 960))
+            background = Image.new("RGB", image.size, "white")
+            background.paste(image, mask=image.getchannel("A"))
+            output = BytesIO()
+            background.save(output, "JPEG", quality=85)
+            return output.getvalue()
+    except (binascii.Error, OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
+        raise HTTPException(422, "Upload a valid JPEG, PNG or WebP image") from None
+
+
 class ProductInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=150)
     pricing: str = Field(default="", max_length=150)
     specifications: str = Field(default="", max_length=6000)
     brochure_url: HttpUrl | None = None
+    photo: str | None = Field(None, max_length=MAX_PHOTO_BYTES * 4 // 3)
 
     @field_validator("brochure_url")
     @classmethod
@@ -93,22 +122,66 @@ class ProductDecision(BaseModel):
 
 
 @router.get("/products", dependencies=[Depends(require_roles("admin", "compliance_officer"))])
-async def products(page: int = Query(1, ge=1, le=100000), db=Depends(get_db)):
+async def products(
+    page: int = Query(1, ge=1, le=100000),
+    q: str = Query("", max_length=150),
+    status: Literal["pending_review", "approved", "rejected"] | None = None,
+    db=Depends(get_db),
+):
     rows = (await db.execute(text("""
-        SELECT id, name, pricing, specifications, brochure_url, status, remark FROM products
+        SELECT id, name, pricing, specifications, brochure_url, status, remark,
+               photo IS NOT NULL AS has_photo
+        FROM products
+        WHERE strpos(lower(name), lower(:q)) > 0
+          AND (CAST(:status AS text) IS NULL OR status=:status)
         ORDER BY id DESC LIMIT 21 OFFSET :offset
-    """), {"offset": (page - 1) * 20})).mappings().all()
+    """), {"offset": (page - 1) * 20, "q": q.strip(), "status": status})).mappings().all()
     return {"items": rows[:20], "has_more": len(rows) > 20}
 
 
 @router.post("/products", status_code=201)
 async def add_product(product: ProductInput, user=Depends(require_roles("admin")), db=Depends(get_db)):
-    values = product.model_dump(mode="json")
+    values = product.model_dump(mode="json", exclude={"photo"})
+    values["photo"] = await run_in_threadpool(normalize_photo, product.photo) if product.photo else None
     product_id = await db.scalar(text("""
-        INSERT INTO products(name, pricing, specifications, brochure_url)
-        VALUES (:name, :pricing, :specifications, :brochure_url) RETURNING id
+        INSERT INTO products(name, pricing, specifications, brochure_url, photo)
+        VALUES (:name, :pricing, :specifications, :brochure_url, :photo) RETURNING id
     """), values)
     await audit_change(db, user.id, "products", product_id, "INSERT", {}, {"name": product.name})
+    await db.commit()
+    return {"id": product_id}
+
+
+@router.get("/products/{product_id}/photo", dependencies=[Depends(require_roles("admin", "compliance_officer"))])
+async def product_photo(product_id: int, db=Depends(get_db)):
+    photo = await db.scalar(text("SELECT photo FROM products WHERE id=:id"), {"id": product_id})
+    if photo is None:
+        raise HTTPException(404, "Photo not found")
+    return {"image": base64.b64encode(photo).decode("ascii")}
+
+
+@router.put("/products/{product_id}")
+async def edit_product(product_id: int, product: ProductInput,
+                       user=Depends(require_roles("admin")), db=Depends(get_db)):
+    values = product.model_dump(mode="json", exclude={"photo"})
+    photo = await run_in_threadpool(normalize_photo, product.photo) if product.photo else None
+    previous = (await db.execute(text("""
+        SELECT name, pricing, specifications, brochure_url, status, photo FROM products
+        WHERE id=:id FOR UPDATE
+    """), {"id": product_id})).mappings().first()
+    if previous is None:
+        raise HTTPException(404, "Product not found")
+    changed = any(previous[key] != value for key, value in values.items())
+    photo_changed = photo is not None and photo != previous["photo"]
+    if changed or photo_changed:
+        await db.execute(text("""
+            UPDATE products SET name=:name, pricing=:pricing, specifications=:specifications,
+                brochure_url=:brochure_url, photo=coalesce(:photo, photo), status='pending_review', remark=''
+            WHERE id=:id
+        """), {**values, "photo": photo, "id": product_id})
+        await audit_change(db, user.id, "products", product_id, "UPDATE",
+                           {**dict(previous), "photo_changed": False},
+                           {**values, "status": "pending_review", "photo_changed": photo_changed})
     await db.commit()
     return {"id": product_id}
 
