@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     ALLOW_PUBLIC_REGISTRATION: bool | None = None
     CORS_ALLOWED_ORIGINS: list[str] = []
     BREVO_API_KEY: SecretStr = SecretStr("")
+    BREVO_WEBHOOK_SECRET: SecretStr = SecretStr("")
     MAIL_FROM: str = ""
     PASSWORD_RESET_URL: str = ""
     MAIL_WORKER_IN_API: bool = True

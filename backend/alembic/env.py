@@ -36,10 +36,11 @@ def include_object(obj, name, type_, reflected, compare_to):
     if reflected and compare_to is None:
         if type_ == "table" and name in {
             "reset_mail_jobs", "interaction_audio", "password_resets", "chat_turns",
-            "request_limits", "audit_events",
+            "request_limits", "audit_events", "mail_delivery", "mail_heartbeat",
         }:
             return False
         if type_ == "column" and (obj.table.name, name) in {
+            ("followups", "reminder_attempts"), ("followups", "reminder_failed_at"),
             ("followups", "reminder_retry_at"), ("followups", "reminder_sent_at"),
             ("interactions", "summary_available_at"),
         }:

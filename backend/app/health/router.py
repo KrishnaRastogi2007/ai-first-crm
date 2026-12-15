@@ -51,3 +51,28 @@ async def readiness_check() -> dict[str, str]:
         "database": "available",
         "database_name": database_name,
     }
+
+
+@router.get("/health/mail")
+async def mail_health():
+    """Independent probe for stalled workers, delayed work and recent failures."""
+    try:
+        async with asyncio.timeout(READINESS_TIMEOUT_SECONDS):
+            async with engine.connect() as connection:
+                healthy = await connection.scalar(text("""
+                    SELECT EXISTS (SELECT FROM mail_heartbeat WHERE seen_at > now()-interval '2 minutes')
+                    AND NOT EXISTS (SELECT FROM reset_mail_jobs WHERE
+                        (failed_at IS NULL AND available_at < now()-interval '2 minutes')
+                        OR failed_at > now()-interval '1 hour')
+                    AND NOT EXISTS (SELECT FROM followups f JOIN users u ON u.id=f.assigned_to
+                        WHERE u.is_active AND f.status IN ('pending','in_progress')
+                        AND f.reminder_sent_at IS NULL AND
+                        ((f.reminder_failed_at IS NULL AND greatest(f.due_date, f.reminder_retry_at)
+                            < now()-interval '5 minutes')
+                         OR f.reminder_failed_at > now()-interval '1 hour'))
+                """))
+    except (OSError, TimeoutError, SQLAlchemyError):
+        healthy = False
+    if not healthy:
+        raise HTTPException(503, "Mail worker or queue needs attention")
+    return {"status": "healthy"}

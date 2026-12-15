@@ -371,7 +371,7 @@ class UserRepository:
         await self.db.execute(text("""
             INSERT INTO reset_mail_jobs(user_id, token_version) VALUES (:uid, :version)
             ON CONFLICT (user_id) DO UPDATE SET token_version=excluded.token_version,
-            available_at=now(), requested_at=now()
+            available_at=now(), requested_at=now(), nonce=NULL, attempts=0, failed_at=NULL
         """), {"uid": user.id, "version": user.token_version})
         await self.db.commit()
 

@@ -6,6 +6,7 @@ from uuid import uuid4
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
@@ -343,7 +344,7 @@ async def test_crm_write_and_audit(monkeypatch):
             monkeypatch.setattr(recovery.settings, "BREVO_API_KEY", SecretStr("test-key"))
             monkeypatch.setattr(recovery.settings, "MAIL_FROM", "sender@example.org")
             monkeypatch.setattr(recovery.settings, "PASSWORD_RESET_URL", "https://crm.test/reset")
-            deliver = AsyncMock()
+            deliver = AsyncMock(return_value="reminder-test")
             with monkeypatch.context() as production:
                 production.setattr(recovery.settings, "APP_ENV", "production")
                 production.setattr(recovery.settings, "ALLOW_PUBLIC_REGISTRATION", None)
@@ -375,8 +376,33 @@ async def test_crm_write_and_audit(monkeypatch):
             planned = (await client.get("followups")).json()["items"]
             assert sum(f["interaction_id"] == saved.json()["id"] for f in planned) == 1
             assert (await client.post("auth/forgot-password", json={"email": email})).status_code == 202
+            deliver.side_effect = httpx.ReadTimeout("response lost")
+            assert await tasks.send_reset_email()
+            first_link = deliver.await_args.args[2].splitlines()[-1]
+            first_token = parse_qs(urlsplit(first_link).fragment)["token"][0]
+            assert (await client.post("auth/reset-password/check", json={"token": first_token})).status_code == 200
+            assert not await tasks.send_reset_email()
+            async with sessions.begin() as db:
+                await db.execute(text("UPDATE reset_mail_jobs SET available_at=now() WHERE user_id=:id"),
+                                 {"id": admin.id})
+            deliver.side_effect = None
+            deliver.return_value = str(uuid4())
             assert await tasks.send_reset_email()
             link = deliver.await_args.args[2].splitlines()[-1]
+            assert link == first_link
+            monkeypatch.setattr(recovery.settings, "BREVO_WEBHOOK_SECRET", SecretStr("hook-test"))
+            event = {"message-id": f"<{deliver.return_value}>", "event": "delivered"}
+            assert (await client.post("mail/brevo", json=event)).status_code == 401
+            for state in ("sent", "delivered", "error", "spam", "delivered", "deferred"):
+                event["event"] = state
+                assert (await client.post("mail/brevo", json=event,
+                                          headers={"Authorization": "Bearer hook-test"})).status_code == 204
+            async with sessions.begin() as db:
+                receipt = (await db.execute(text("""
+                    SELECT status, sent_at, error_at, complaint_at FROM mail_delivery WHERE message_id=:id
+                """), {"id": deliver.return_value})).one()
+                assert receipt.status == "delivered"
+                assert receipt.sent_at and receipt.error_at and receipt.complaint_at
             token = parse_qs(urlsplit(link).fragment)["token"][0]
             reset = {"token": token, "new_password": "Another-password2!"}
             for _ in range(2):
@@ -392,6 +418,7 @@ async def test_crm_write_and_audit(monkeypatch):
             assert (await client.post("auth/reset-password", json=reset)).status_code == 400
             assert (await client.get("users/me")).status_code == 200
             assert (await client.post("auth/forgot-password", json={"email": email})).status_code == 202
+            deliver.return_value = str(uuid4())
             assert await tasks.send_reset_email()
             link = deliver.await_args.args[2].splitlines()[-1]
             reset["token"] = parse_qs(urlsplit(link).fragment)["token"][0]

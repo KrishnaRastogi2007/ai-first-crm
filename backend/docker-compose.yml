@@ -50,6 +50,12 @@ services:
     environment:
       DATABASE_URL: ${CRM_CONTAINER_DATABASE_URL:-postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
     command: ["python", "-m", "app.workers.tasks"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import asyncio; from app.health.router import mail_health; asyncio.run(mail_health())"]
+      interval: 60s
+      timeout: 15s
+      retries: 2
+      start_period: 45s
     depends_on:
       migrate:
         condition: service_completed_successfully

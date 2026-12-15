@@ -11,7 +11,7 @@ def mail_is_configured() -> bool:
     return bool(settings.MAIL_FROM.strip() and settings.BREVO_API_KEY.get_secret_value().strip())
 
 
-async def send_mail(recipient: str, subject: str, body: str) -> None:
+async def send_mail(recipient: str, subject: str, body: str) -> str:
     if not mail_is_configured():
         raise RuntimeError("Configure BREVO_API_KEY and MAIL_FROM")
 
@@ -33,3 +33,8 @@ async def send_mail(recipient: str, subject: str, body: str) -> None:
             response.status_code,
         )
         response.raise_for_status()
+        receipt = response.json()
+        message_id = receipt.get("messageId") if isinstance(receipt, dict) else None
+        if not isinstance(message_id, str) or not message_id.strip():
+            raise ValueError("Brevo response missing messageId")
+        return message_id.strip().strip("<>")
