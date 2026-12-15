@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 from app.api.v1.compliance import router as compliance_router
+from app.api.v1.products import router as products_router
 from app.api.v1.mail import router as mail_router
 from app.audit.router import router as audit_router
 from app.api.v1.recovery import router as recovery_router
@@ -15,6 +16,7 @@ from app.api.v1.chat import router as chat_router
 api_router = APIRouter()
 api_router.include_router(mail_router)
 api_router.include_router(compliance_router)
+api_router.include_router(products_router)
 api_router.include_router(audit_router)
 api_router.include_router(recovery_router)
 api_router.include_router(audio_router)

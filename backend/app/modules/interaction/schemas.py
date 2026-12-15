@@ -60,7 +60,7 @@ class PlannedAction(BaseModel):
     due_date: AwareDatetime
 
 
-ProductIDs = Annotated[list[Annotated[int, Field(gt=0, le=2147483647)]], Field(max_length=20)]
+ProductIDs = Annotated[list[Annotated[int, Field(strict=True, gt=0, le=2147483647)]], Field(max_length=20)]
 
 
 class DiscussedProduct(BaseModel):

@@ -1,5 +1,5 @@
-import React, { useEffect, useId, useState } from "react";
-import { api } from "../../app/api";
+import React, { useId, useState } from "react";
+import useProducts from "../compliance/useProducts";
 import "./ProductPicker.css";
 
 export default function ProductPicker({ products, onChange, initial = [], disabled }) {
@@ -7,37 +7,19 @@ export default function ProductPicker({ products, onChange, initial = [], disabl
   const [saved, setSaved] = useState(initial);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState("");
+  const { result, error, reload } = useProducts(query, "approved", page);
   const selection = products ?? saved;
   const update = onChange ?? setSaved;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setResult(null);
-    setError("");
-    const timer = setTimeout(async () => {
-      try {
-        const params = new URLSearchParams({ status: "approved", q: query, page });
-        const data = await api("products?" + params, { signal: controller.signal });
-        if (!controller.signal.aborted) setResult(data);
-      } catch (e) {
-        if (!controller.signal.aborted) setError(e.message);
-      }
-    }, 220);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, page]);
 
   return (
     <fieldset className="product-picker" disabled={disabled}>
       <legend>Products discussed</legend>
       <label htmlFor={id}>Search approved products by ID or name</label>
       <input id={id} type="search" value={query} maxLength={150} placeholder="Product ID or name"
-        onChange={e => { setQuery(e.target.value); setPage(1); }} />
-      {error && <p role="alert">{error}</p>}
+        onChange={e => { setQuery(e.target.value); setPage(1); }}
+        onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
+      <small aria-live="polite">{selection.length} of 20 selected{selection.length === 20 && " - remove a product to add another"}</small>
+      {error && <p role="alert">{error} <button type="button" onClick={reload}>Retry</button></p>}
       {!result && !error && <p role="status">Loading products...</p>}
       {result?.items.length === 0 && <p>No approved products found.</p>}
       {result?.items.length > 0 && (
@@ -47,7 +29,8 @@ export default function ProductPicker({ products, onChange, initial = [], disabl
             return <li key={product.id}>
               <button type="button" aria-pressed={selected} disabled={selected || selection.length >= 20}
                 onClick={() => update([...selection, { id: product.id, name: product.name }])}>
-                {selected ? "Added" : "Add"} {product.name} · #{product.id}
+                {selected ? "Added" : "Add"} {product.name} Â· Product ID {product.id}
+                {product.specifications && <small>{product.specifications.slice(0, 90)}{product.specifications.length > 90 && "..."}</small>}
               </button>
             </li>;
           })}
@@ -60,7 +43,7 @@ export default function ProductPicker({ products, onChange, initial = [], disabl
       {selection.length > 0 && <ul className="product-options" aria-label="Selected products">
         {selection.map(product => <li key={product.id}>
           <button type="button" onClick={() => update(selection.filter(item => item.id !== product.id))}>
-            Remove {product.name} · #{product.id}
+            Remove {product.name} Â· Product ID {product.id}
           </button>
         </li>)}
       </ul>}

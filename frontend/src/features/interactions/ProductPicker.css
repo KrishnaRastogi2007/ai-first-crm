@@ -16,3 +16,8 @@
   padding: 0;
 }
 .product-options button { text-align: left; overflow-wrap: anywhere; }
+
+.product-options li { min-width: 0; max-width: 100%; }
+.product-options button { max-width: 100%; white-space: normal; display: block; height: auto; }
+.product-options small { display: block; margin-top: 4px; }
+.product-picker .product-options[aria-label] button { background: #eaf1ff; color: #153f83; }

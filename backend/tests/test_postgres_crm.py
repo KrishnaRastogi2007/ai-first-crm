@@ -134,7 +134,7 @@ async def test_crm_write_and_audit(monkeypatch):
                     assert product.status_code == 201, product.text
                     product_id = product.json()["id"]
                     reviewed = await client.put(f"products/{product_id}/compliance", headers=headers,
-                                                json={"status": "approved"})
+                                                json={"status": "approved", "version": 1})
                     assert reviewed.status_code == 200, reviewed.text
                     from base64 import b64encode
                     from io import BytesIO
@@ -145,9 +145,9 @@ async def test_crm_write_and_audit(monkeypatch):
                     photo = b64encode(image.getvalue()).decode()
                     assert (await client.put(f"products/{product_id}", headers=headers,
                                              json={"name": "Forbidden", "photo": photo})).status_code == 403
-                    invalid = await client.put(f"products/{product_id}", json={"name": "Invalid", "photo": "not-image"})
+                    invalid = await client.put(f"products/{product_id}", json={"name": "Invalid", "version": 2, "photo": "not-image"})
                     assert invalid.status_code == 422
-                    edited = await client.put(f"products/{product_id}", json={"name": "Revised catalog item", "photo": photo})
+                    edited = await client.put(f"products/{product_id}", json={"name": "Revised catalog item", "version": 2, "photo": photo})
                     assert edited.status_code == 200, edited.text
                     catalog = await client.get("products?q=revised&status=pending_review", headers=headers)
                     assert [(item["id"], item["has_photo"]) for item in catalog.json()["items"]] == [(product_id, True)]
@@ -155,12 +155,33 @@ async def test_crm_write_and_audit(monkeypatch):
                     assert [item["id"] for item in by_id.json()["items"]] == [product_id]
                     stored = await client.get(f"products/{product_id}/photo", headers=headers)
                     assert stored.status_code == 200 and stored.json()["image"].startswith("/9j/")
+                    item = catalog.json()["items"][0]
+                    assert item["version"] == 3 and item["pricing"] == "INR 100"
+                    url = f"products/{product_id}"
+                    stale = await client.put(url + "/compliance", headers=headers,
+                                             json={"version": 2, "status": "approved"})
+                    assert stale.status_code == 409
+                    assert (await client.put(url, json={"version": 2, "name": "Old"})).status_code == 409
+                    assert (await client.get(url + "/photo?version=2")).status_code == 404
+                    assert (await client.put(url + "/compliance", headers=headers,
+                                             json={"version": 3, "status": "rejected", "remark": " "})).status_code == 422
+                    assert (await client.post("products", json={"name": " revised CATALOG item "})).status_code == 409
+                    assert (await client.post("products", json={"name": "x", "status": "approved"})).status_code == 422
+                    assert (await client.get("products/999999999999/photo")).status_code == 422
                     approved = await client.put(f"products/{product_id}/compliance", headers=headers,
-                                                json={"status": "approved", "remark": "Internal review"})
+                                                json={"status": "approved", "version": 3, "remark": "Internal review"})
                     assert approved.status_code == 200
-                    draft = await client.post("products", json={"name": "Unapproved catalog item"})
+                    same = await client.put(url, json={"name": item["name"], "version": 4})
+                    assert same.json()["status"] == "approved" and same.json()["version"] == 4
+                    draft = await client.post("products", json={"name": "Unapproved catalog item", "photo": photo})
                     assert draft.status_code == 201
                     draft_product_id = draft.json()["id"]
+                    draft_url = f"products/{draft_product_id}"
+                    assert (await client.put(draft_url, json={"name": "Unapproved catalog item",
+                            "remove_photo": True, "version": 1})).status_code == 200
+                    assert (await client.get(draft_url + "/photo")).status_code == 404
+                    exact = await client.get("products", params={"q": f"Product ID {product_id}"})
+                    assert exact.json()["items"][0]["id"] == product_id
                     assert (await client.post("products", headers=headers, json={"name": "Blocked"})).status_code == 403
             logout = await client.post("auth/logout", json={"refresh_token": tokens["refresh_token"]})
             assert logout.status_code == 200
@@ -270,6 +291,7 @@ async def test_crm_write_and_audit(monkeypatch):
             data = {"hcp_id": hid, "subject": "Follow-up visit", "interaction_type": "Meeting"}
             assert (await client.post("interactions", json={**data, "notes": "x" * 64001})).status_code == 422
             key = {"Idempotency-Key": str(uuid4())}
+            assert (await client.post("interactions", json={**data, "product_ids": [True]})).status_code == 422
             unavailable = await client.post("interactions", json={**data, "product_ids": [draft_product_id]})
             assert unavailable.status_code == 422
             created = await client.post("interactions", json={**data, "product_ids": [product_id]}, headers=key)
@@ -277,6 +299,10 @@ async def test_crm_write_and_audit(monkeypatch):
             replay = await client.post("interactions", json={**data, "product_ids": [product_id]}, headers=key)
             assert replay.json()["id"] == created.json()["id"]
             iid = created.json()["id"]
+            history = (await client.get("audit?action=INSERT")).json()
+            assert any(event["resource"] == "interactions" and event["record_id"] == iid
+                       and event["changes"]["discussed_products"]["new"] == created.json()["discussed_products"]
+                       for event in history)
             reviewed = await client.put(f"interactions/{iid}/compliance", headers=compliance_headers,
                                         json={"status": "flagged", "remark": "Review requested"})
             assert reviewed.status_code == 200, reviewed.text

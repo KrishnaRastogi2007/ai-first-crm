@@ -19,3 +19,31 @@
   border-radius: 12px;
   margin-top: 12px;
 }
+
+.product-fields {
+  display: grid;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.product-fields :is(input, textarea), .compliance-filters label {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.product-fields .photo-remove { display: flex; align-items: center; gap: 8px; }
+.product-fields .photo-remove input { width: auto; }
+.product-summary, .compliance-panel dd { overflow-wrap: anywhere; }
+.product-summary { line-height: 1.8; }
+.product-summary [data-review] {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 1px 9px;
+  font-weight: 600;
+  background: #fff4d8;
+  color: #784900;
+}
+.product-summary [data-review="approved"] { color: #095f48; background: #e2f7ee; }
+.product-summary [data-review="rejected"] { color: #942327; background: #ffebec; }

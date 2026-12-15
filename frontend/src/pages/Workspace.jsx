@@ -15,6 +15,16 @@ import ReviewPanel from "../features/compliance/ReviewPanel";
 import SpecializationPicker from "../features/hcps/SpecializationPicker";
 import { formatLabel as label } from "../utils/formatLabel";
 import "./Workspace.css";
+function productLabels(items) {
+  return items.map(({ id, name }) => name + " (Product ID " + id + ")").join(", ");
+}
+
+function auditValue(key, value) {
+  if (value == null) return "-";
+  if (key === "discussed_products" && Array.isArray(value)) return productLabels(value);
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
 const fields = {
   hcps: ["registration_number", "registration_source", "name", "organization", "email", "phone"],
   interactions: ["hcp_id", "subject", "interaction_type", "notes"],
@@ -91,7 +101,7 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
     <div>
       <h3>{record.subject}</h3>
       {record.discussed_products?.length > 0 && (
-        <p><strong>Products discussed:</strong> {record.discussed_products.map(product => product.name).join(", ")}</p>
+        <p><strong>Products discussed:</strong> {productLabels(record.discussed_products)}</p>
       )}
       <p>
         {label(record.interaction_type)} Â·{" "}
@@ -626,8 +636,8 @@ export default function Workspace({ page, title, user }) {
                 <section className="card compliance-panel">
                   <h3>{label(record.resource)} #{record.record_id}</h3>
                   <p>{record.actor_name || (record.actor_id ? "User #" + record.actor_id : "System")}
-                    {record.actor_role && " · " + label(record.actor_role)}
-                    {" · "}{label(record.action)}{" · "}{show("created_at", record.created_at)}
+                    {record.actor_role && " Â· " + label(record.actor_role)}
+                    {" Â· "}{label(record.action)}{" Â· "}{show("created_at", record.created_at)}
                   </p>
                   {Object.keys(record.changes || {}).length ? (
                     <div className="scroll"><table>
@@ -635,8 +645,8 @@ export default function Workspace({ page, title, user }) {
                       <tbody>{Object.entries(record.changes).map(([key, value]) => (
                         <tr key={key}><th scope="row">{label(key)}</th>
                           {value?.changed ? <td colSpan={2}>Changed</td> : <>
-                            <td>{value?.old == null ? "—" : typeof value.old === "object" ? JSON.stringify(value.old) : String(value.old)}</td>
-                            <td>{value?.new == null ? "—" : typeof value.new === "object" ? JSON.stringify(value.new) : String(value.new)}</td>
+                            <td>{auditValue(key, value?.old)}</td>
+                            <td>{auditValue(key, value?.new)}</td>
                           </>}
                         </tr>
                       ))}</tbody>

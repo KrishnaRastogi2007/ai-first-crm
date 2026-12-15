@@ -14,8 +14,13 @@ async def search_products(
     name: Annotated[str, Field(max_length=150)] = "",
     page: Annotated[int, Field(ge=1, le=100000)] = 1,
 ) -> dict:
-    """Find approved product IDs and catalog details by name, or list approved products."""
+    """Find approved product IDs and catalog details by product ID (as text in name) or name, or list approved products."""
     result = await crm_request(config, "GET", "products", params={
         "q": name, "status": "approved", "page": page,
     })
+    # Bound tool context even when the catalog contains long specifications.
+    for item in result.get("items", []):
+        specs = item.get("specifications", "")
+        if len(specs) > 500:
+            item["specifications"] = specs[:500] + " [truncated]"
     return tool_result(result)
