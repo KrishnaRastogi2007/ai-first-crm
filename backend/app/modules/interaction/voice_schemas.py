@@ -7,13 +7,12 @@ from pydantic import (
 )
 
 from app.modules.followup.schemas import FollowUpStatus
-from app.modules.interaction.schemas import InteractionType, VoiceFact, clean_voice_text
+from app.modules.interaction.schemas import Sentiment, InteractionType, VoiceFact, clean_voice_text
 
 DraftStatus = Literal["consented", "processing", "draft", "approved", "rejected", "withdrawn", "failed", "expired"]
 RecordId = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
 Text = Annotated[str, AfterValidator(clean_voice_text)]
 Label = Annotated[Text, Field(min_length=1, max_length=200)]
-Sentiment = Literal["positive", "neutral", "negative"]
 
 
 class VoicePayload(BaseModel):

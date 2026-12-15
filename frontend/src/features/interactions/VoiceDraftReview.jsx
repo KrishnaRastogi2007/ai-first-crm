@@ -114,7 +114,7 @@ function CollectionEditor({ field, values, change }) {
 
 function InteractionField({ field, value, change, current, evidence, include, toggle, existing }) {
   const title = labels[field];
-  const options = field === "interaction_type" ? types : field === "sentiment" ? ["", "positive", "neutral", "negative"] : null;
+  const options = field === "interaction_type" ? types : field === "sentiment" ? ["", "positive", "neutral", "negative", "mixed"] : null;
   return (
     <fieldset className="voice-field">
       <legend>{title}</legend>
@@ -130,6 +130,7 @@ function InteractionField({ field, value, change, current, evidence, include, to
           ? "Confirm the proposed date and time before applying."
           : "Check the date and time. Any part missing from the transcript defaults to the recording session time."}</p>
       )}
+      {field === "sentiment" && evidence && <p>Check the suggested HCP sentiment against the quote. Change it or leave it unspecified before approving.</p>}
       {field === "sentiment" && !existing && !evidence && (
         <p>No clear HCP sentiment was found in the recording. Select a value if you can confirm it.</p>
       )}

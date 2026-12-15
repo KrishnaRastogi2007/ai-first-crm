@@ -36,12 +36,15 @@ class DistributedSample(BaseModel):
     quantity: int | None = Field(gt=0, le=10000)
 
 
+Sentiment = Literal["positive", "neutral", "negative", "mixed"]
+
+
 class InteractionDetails(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     attendees: list[ShortText] = Field(default_factory=list, max_length=100)
     materials: list[ShortText] = Field(default_factory=list, max_length=100)
     samples: list[DistributedSample] = Field(default_factory=list, max_length=100)
-    sentiment: Literal["positive", "neutral", "negative"] | None = None
+    sentiment: Sentiment | None = None
     topics: str = Field(default="", max_length=12000)
     outcomes: str = Field(default="", max_length=12000)
     transcript: str = Field(default="", max_length=64000)
@@ -109,7 +112,7 @@ class InteractionPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     expected_updated_at: AwareDatetime
     product_ids: ProductIDs | None = None
-    sentiment: Literal["positive", "neutral", "negative"] | None = None
+    sentiment: Sentiment | None = None
     subject: str | None = Field(default=None, min_length=1, max_length=500)
     interaction_type: InteractionType | None = None
     notes: str | None = Field(default=None, max_length=64000)

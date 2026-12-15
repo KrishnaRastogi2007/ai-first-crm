@@ -365,6 +365,21 @@ async def test_crm_write_and_audit(monkeypatch):
                                        headers={"X-CRM-Tool": "forged"})).status_code == 200
             patch["notes"] = "Stale edit"
             assert (await client.patch(f"interactions/{iid}", json=patch)).status_code == 409
+            from app.modules.interaction.sentiment import groq_client
+            with monkeypatch.context() as ai:
+                quote = "Doctor liked it but was concerned about pricing."
+                preview = "interactions/sentiment"
+                payload = {"notes": quote}
+                provider = AsyncMock(return_value='{"suggestion":{"value":"mixed","quote":"' + quote + '"}}')
+                ai.setattr(groq_client, "generate_text", provider)
+                assert (await client.post(preview, json=payload, headers=compliance_headers)).status_code == 403
+                result = await client.post(preview, json=payload)
+                assert result.json()["suggestion"]["value"] == "mixed", result.text
+                assert (await client.post(preview, json={"notes": "Doctor asked."})).json()["suggestion"] is None
+                provider.return_value = "invalid"
+                assert (await client.post(preview, json=payload)).status_code == 503
+                provider.side_effect = TimeoutError()
+                assert (await client.post(preview, json=payload)).status_code == 503
             from app.workers import summaries
             monkeypatch.setattr(summaries, "SessionLocal", sessions)
             monkeypatch.setattr(summaries, "summarize_notes", AsyncMock(return_value="Visit summary"))
@@ -374,7 +389,8 @@ async def test_crm_write_and_audit(monkeypatch):
             generate = AsyncMock(return_value="On-demand summary")
             monkeypatch.setattr(interactions_api, "summarize_notes", generate)
             pending_meeting = await client.post("interactions", json={
-                **data, "details": {"topics": "Discussed a demo"},
+                **data, "product_ids": [product_id], "details": {"topics": "Discussed a demo", "sentiment": "positive",
+                    "attendees": ["Alex"], "materials": ["Leaflet"], "samples": [{"name": "Demo", "quantity": 2}]},
             })
             meeting_id = pending_meeting.json()["id"]
             assert pending_meeting.json()["meeting_summary"] is None
@@ -384,6 +400,17 @@ async def test_crm_write_and_audit(monkeypatch):
             assert (await client.get(f"interactions/{meeting_id}")).json()["meeting_summary"] == "On-demand summary"
             assert (await client.post(path)).status_code == 200
             generate.assert_awaited_once()
+            import json as summary_json
+            facts = summary_json.loads(generate.await_args.args[1])
+            assert facts["discussed_products"][0]["id"] == product_id
+            assert facts["details"]["samples"][0]["quantity"] == 2
+            assert facts["details"]["attendees"] == ["Alex"]
+            assert summary_json.loads(summaries.summarize_notes.await_args.args[1])["discussed_products"][0]["id"] == product_id
+            latest = (await client.get(f"interactions/{meeting_id}")).json()
+            changed = await client.patch(f"interactions/{meeting_id}", json={
+                "expected_updated_at": latest["updated_at"], "product_ids": [],
+            })
+            assert changed.json()["meeting_summary"] is None
             assert (await client.delete(f"hcps/{hid}")).status_code == 409
             followup = {"interaction_id": iid, "assigned_to": admin.id, "due_date": datetime.now(timezone.utc).isoformat()}
             assert (await client.post("followups", json={**followup, "notes": "x" * 12001})).status_code == 422

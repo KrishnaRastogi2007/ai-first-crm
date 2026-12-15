@@ -9,6 +9,7 @@ from langsmith import tracing_context
 from pydantic import ValidationError
 
 from app.integrations.llm import groq_client
+from app.modules.interaction.sentiment import supported_sentiment
 from app.modules.interaction.voice_schemas import EvidencedLabel, Extraction
 
 SYSTEM_PROMPT = """Extract pharmaceutical CRM meeting information as a single JSON object.
@@ -22,9 +23,9 @@ For subject, attendees, materials, product names, facts and task notes, the valu
 appear verbatim in its quote. Use facts to classify product feedback, questions, concerns,
 interest, objections, commitments and outcomes. Use short exact quotes for the summary.
 Only include samples actually distributed. Set quantity to null unless the transcript
-states the count. Classify positive, neutral or negative sentiment only from explicit
+states the count. Classify positive, neutral, negative or mixed sentiment only from explicit
 HCP feedback. Include its exact quote in the original language, including Hindi or
-Hinglish. Leave sentiment null if the feedback is absent, mixed or speaker is unclear.
+Hinglish. Use mixed only for both praise and criticism in one quote. Include the full sentence with speaker and negation. Leave sentiment null if feedback is absent or speaker unclear.
 For meeting_date, quote when this meeting took place, not a future action deadline.
 Set date only if the ISO date YYYY-MM-DD occurs in the quote. Set local_time (HH:MM)
 only from an exact 24-hour HH:MM or explicit AM/PM time in that quote. Omit ambiguous times.
@@ -70,13 +71,6 @@ def _time_supported(quote: str, local_time: str) -> bool:
             return True
     # Exclude clock strings that form part of an AM/PM time or UTC offset.
     return bool(re.search(rf"(?<![\w+\-]){hour:02}:{minute:02}(?![\w:]|\s*(?:am|pm)\b)", quote, re.I))
-
-
-SENTIMENT_CUES = {
-    "positive": r"\b(positive|pleased|happy|excellent|liked|interested|impressed|pasand|acch[aei]|achch?[aei]|khush)\b|पसंद|अच्छ[ाेी]|खुश",
-    "neutral": r"\b(neutral|undecided|no preference|theek tha)\b|तटस्थ|कोई पसंद नहीं",
-    "negative": r"\b(negative|unhappy|disappointed|concerned|disliked|dissatisfied|nirash|pasand nah(?:i|in))\b|निराश|पसंद नहीं|असंतुष्ट",
-}
 
 
 async def extract_meeting(state: VoiceState) -> VoiceState:
@@ -132,15 +126,10 @@ def validate_evidence(state: VoiceState) -> VoiceState:
             if not re.search(count + "|" + multiplier, _normalized(sample.quote)):
                 sample.quantity = None
 
-    if extraction.sentiment:
-        quote = extraction.sentiment.quote
-        value = extraction.sentiment.value
-        ambiguous = re.search(r"\b(not|never|nah(?:i|in))\b|n['’]t\b|नहीं", quote, re.I)
-        explicit_dislike = value == "negative" and re.search(r"pasand nah(?:i|in)|पसंद नहीं", quote, re.I)
-        if not re.search(SENTIMENT_CUES[value], quote, re.I) or (
-            ambiguous and value != "neutral" and not explicit_dislike
-        ):
-            extraction.sentiment = None
+    if extraction.sentiment and not supported_sentiment(
+        extraction.sentiment.value, extraction.sentiment.quote, [state["transcript"]]
+    ):
+        extraction.sentiment = None
 
     extraction.commitments = [item for item in extraction.commitments if supported(item, "notes")]
     commitment_notes = {_normalized(item.notes) for item in extraction.commitments}

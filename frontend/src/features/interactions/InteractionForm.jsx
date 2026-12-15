@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import AudioPanel from "./AudioPanel";
+import SentimentField from "./SentimentField";
 import ProductPicker from "./ProductPicker";
 import ChatPanel from "../../components/ai/ChatPanel";
 import { api, write } from "../../app/api";
@@ -43,9 +44,13 @@ function Entries({
             ? "Search or add material"
             : "Name"}
         <input
+          data-entry=""
           list={searchable ? "known-materials" : undefined}
           value={name}
           maxLength={200}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.preventDefault();
+          }}
           onChange={(e) => input(e.target.value)}
         />
       </label>
@@ -56,7 +61,7 @@ function Entries({
           ))}
         </datalist>
       )}
-      {samples && (
+      {samples && name.trim() && (
         <label>
           Quantity
           <input
@@ -111,7 +116,6 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
     [kind, type] = useState("meeting"),
     [date, time] = useState("");
   const [notes, note] = useState(""),
-    [topics, discuss] = useState(""),
     [outcomes, outcome] = useState("");
   const [attendees, people] = useState([]),
     [materials, material] = useState([]),
@@ -160,6 +164,14 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
   async function save(e) {
     e.preventDefault();
     if (!hcp || busy || voiceBusy) return;
+    const pending = Array.from(e.currentTarget.querySelectorAll("[data-entry]"))
+      .find(field => field.value.trim());
+    if (pending) {
+      pending.closest("details").open = true;
+      pending.focus();
+      fail("Click Add to include the pending entry, or clear it before saving.");
+      return;
+    }
     await run(async () => {
       const created = await write(
           "interactions",
@@ -175,7 +187,6 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
               materials,
               samples,
               sentiment: sentiment || null,
-              topics,
               outcomes,
             },
             followups: actions.map((a) => ({
@@ -192,7 +203,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
   return (
     <div className={voiceOnly ? "interaction-layout voice-only" : "interaction-layout"}>
       <section>
-        {!hcp && <p>Select an HCP to open voice recording and confirm consent.</p>}
+        {voiceOnly && !hcp && <p>Select an HCP to open voice recording and confirm consent.</p>}
         <label>
           Find HCP
           <input
@@ -214,10 +225,10 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
           ))}
         {hcp && (
           <p>
-            Selected HCP: {hcp.name} (#{hcp.id})
+            HCP ID {hcp.id}
           </p>
         )}
-        {hcp && (
+        {voiceOnly && hcp && (
           <AudioPanel
             key={hcp.id}
             hcpId={hcp.id}
@@ -232,7 +243,6 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
         {!voiceOnly && <form onSubmit={save}>
           <fieldset disabled={busy || voiceBusy}>
             <legend>Manual interaction details</legend>
-            <ProductPicker products={products} onChange={setProducts} disabled={busy} />
             <label>
               Subject
               <input
@@ -265,61 +275,56 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
                 onChange={(e) => time(e.target.value)}
               />
             </label>
+            <ProductPicker products={products} onChange={setProducts} disabled={busy} />
             <label>
-              Summary / notes
-              <textarea value={notes} onChange={(e) => note(e.target.value)} />
-            </label>
-            <label>
-              Topics discussed
+              Discussion notes
               <textarea
-                maxLength={12000}
-                value={topics}
-                onChange={(e) => discuss(e.target.value)}
+                maxLength={64000}
+                placeholder="What did you discuss with the HCP?"
+                value={notes}
+                onChange={(e) => note(e.target.value)}
               />
-            </label>
-            <Entries title="Attendees" values={attendees} change={people} />
-            <Entries
-              title="Materials shared"
-              values={materials}
-              change={material}
-              searchable
-            />
-            <Entries
-              title="Samples distributed"
-              values={samples}
-              change={sample}
-              samples
-            />
-            <label>
-              Observed sentiment
-              <select value={sentiment} onChange={(e) => feel(e.target.value)}>
-                <option value="">Unspecified</option>
-                {["positive", "neutral", "negative"].map((v) => (
-                  <option key={v} value={v}>{formatLabel(v)}</option>
-                ))}
-              </select>
             </label>
             <label>
               Outcomes
               <textarea
                 maxLength={12000}
+                placeholder="What was decided or agreed?"
                 value={outcomes}
                 onChange={(e) => outcome(e.target.value)}
               />
             </label>
+            <SentimentField key={hcp?.id || 0} notes={notes} outcomes={outcomes}
+              value={sentiment} onChange={feel} />
+            <details>
+              <summary>Optional details - attendees, materials and samples</summary>
+              <Entries title="Attendees" values={attendees} change={people} />
+              <Entries
+                title="Materials shared"
+                values={materials}
+                change={material}
+                searchable
+              />
+              <Entries
+                title="Samples distributed"
+                values={samples}
+                change={sample}
+                samples
+              />
+            </details>
             <h3>Follow-up actions</h3>
-            <button type="button" onClick={() => addAction()}>
+            <button type="button" disabled={actions.length >= 20} onClick={() => addAction()}>
               Add task
             </button>
             <button
               type="button"
-              disabled={!notes && !topics && !outcomes}
+              disabled={actions.length >= 20 || (!notes.trim() && !outcomes.trim())}
               onClick={() =>
                 run(async () =>
                   suggest(
                     (
                       await write("interactions/followup-suggestions", {
-                        notes: [notes, topics, outcomes]
+                        notes: [notes, outcomes]
                           .join("\n")
                           .slice(0, 12000),
                       })
@@ -330,7 +335,8 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
             >
               Suggest from notes
             </button>
-            {suggestions.map((s, i) => (
+            {actions.length >= 20 && <p>Maximum 20 follow-up tasks per interaction.</p>}
+            {actions.length < 20 && suggestions.map((s, i) => (
               <button
                 key={i}
                 type="button"

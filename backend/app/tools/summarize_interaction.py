@@ -1,6 +1,7 @@
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
+from app.modules.interaction.summary import summary_source
 from app.tools.crm_request import crm_request, tool_result
 
 
@@ -12,7 +13,4 @@ async def summarize_interaction(config: RunnableConfig, interaction_id: int) -> 
         return tool_result(record)
     if not all(field in record for field in ("subject", "notes", "interaction_date")):
         return tool_result({"error": "Unexpected CRM interaction response"})
-    source = {field: record.get(field) for field in (
-        "subject", "notes", "interaction_date", "details", "meeting_summary", "discussed_products",
-    )}
-    return tool_result(source)
+    return tool_result(summary_source(record))

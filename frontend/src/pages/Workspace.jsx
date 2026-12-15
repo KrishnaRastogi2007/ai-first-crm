@@ -86,9 +86,9 @@ const singular = {
 
 function InteractionDetails({ record, canEdit, busy, onSummarize }) {
   const details = record.details ?? {};
-  const canSummarize = [record.notes, details.topics, details.outcomes].some(
-    value => value?.trim(),
-  );
+  const canSummarize = [record.notes, details.topics, details.outcomes, details.sentiment]
+    .some(value => value?.trim()) || [record.discussed_products, details.attendees, details.materials, details.samples]
+    .some(items => items?.length);
   const groups = [
     ["Attendees", details.attendees],
     ["Materials shared", details.materials],
@@ -118,7 +118,7 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
             {record.meeting_summary ||
               (canSummarize
                 ? "A summary has not been generated yet."
-                : "Add notes, topics or outcomes to generate a summary.")}
+                : "Add notes, products or discussion details to generate a summary.")}
           </p>
           {!record.meeting_summary && canSummarize && canEdit && (
             <button disabled={busy} onClick={onSummarize}>
@@ -613,7 +613,7 @@ export default function Workspace({ page, title, user }) {
                   onSummarize={async () => {
                     if (
                       !confirm(
-                        "Send these meeting notes to Groq to generate a summary?",
+                        "Send meeting notes, date, products, attendee names, materials, samples, sentiment and outcomes to Groq for a summary?",
                       )
                     )
                       return;

@@ -1,11 +1,11 @@
 """Tool for updating an existing CRM interaction."""
 
-from typing import Any, Literal
+from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
-from app.modules.interaction.schemas import ProductIDs
+from app.modules.interaction.schemas import ProductIDs, Sentiment
 from app.tools.crm_request import crm_request
 
 
@@ -21,7 +21,7 @@ async def edit_interaction(
     interaction_date: str | None = None,
     clear_notes: bool = False,
     product_ids: ProductIDs | None = None,
-    sentiment: Literal["positive", "neutral", "negative"] | None = None,
+    sentiment: Sentiment | None = None,
 ) -> dict[str, Any]:
     """Update an existing interaction.
 

@@ -1,5 +1,7 @@
+from app.api.middleware.rate_limit import shared_limit
+from app.modules.interaction.sentiment import Feedback, Result, suggest_sentiment
 from app.api.v1.compliance import ReviewStatus
-from fastapi import APIRouter, Depends, Header, HTTPException,Query
+from fastapi import Request, APIRouter, Depends, Header, HTTPException,Query
 from app.core.authorization import Permission, field_rep_id
 from app.core.dependencies import get_interaction_service, require_permission
 from app.modules.interaction.schemas import InteractionCreate, InteractionResponse,PaginatedInteractionResponse
@@ -7,11 +9,24 @@ from app.modules.interaction.service import InteractionService
 from app.modules.interaction.schemas import InteractionPatch
 from app.db.database import get_db
 from app.integrations.groq import LLMConfigurationError
+from app.modules.interaction.summary import summary_text
 from app.integrations.llm import LLMProviderError, summarize_notes
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter()
+
+
+@router.post("/interactions/sentiment", response_model=Result)
+async def preview_sentiment(request: Request, feedback: Feedback,
+                            user=Depends(require_permission(Permission.INTERACTION_CREATE))):
+    if len(feedback.notes) + len(feedback.outcomes) > 12000:
+        raise HTTPException(422, "Use manual sentiment for feedback over 12,000 characters")
+    await shared_limit(request, "sentiment", 12, principal=str(user.id))
+    try:
+        return await suggest_sentiment(feedback)
+    except (LLMConfigurationError, LLMProviderError, TimeoutError, ValueError):
+        raise HTTPException(503, "Suggestion unavailable. Select sentiment manually.") from None
 
 
 @router.get("/interactions/catalog/materials", response_model=list[str])
@@ -96,15 +111,13 @@ async def generate_meeting_summary(
         raise HTTPException(404, "Interaction Not Found")
     if record.meeting_summary:
         return record
-    details = record.details or {}
-    notes = "\n\n".join(
-        f"{label}: {value.strip()}" for label, value in (
-            ("Notes", record.notes), ("Topics discussed", details.get("topics")),
-            ("Outcomes", details.get("outcomes")),
-        ) if value and value.strip()
-    )
+    notes = summary_text({
+        "subject": record.subject, "notes": record.notes, "details": record.details,
+        "interaction_type": record.interaction_type, "interaction_date": record.interaction_date,
+        "discussed_products": record.discussed_products,
+    })
     if record.interaction_type.lower() != "meeting" or not notes:
-        raise HTTPException(422, "Add notes, topics or outcomes before generating a meeting summary")
+        raise HTTPException(422, "Add meeting notes, products or discussion details before generating a meeting summary")
     hcp_id, subject, version = record.hcp_id, record.subject, record.updated_at
     await service._require_accessible_hcp(hcp_id, owner_id)
     await db.rollback()

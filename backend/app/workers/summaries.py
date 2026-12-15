@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.db.database import SessionLocal
 from app.integrations.groq import api_key
+from app.modules.interaction.summary import summary_text
 from app.integrations.llm import summarize_notes
 
 
@@ -15,12 +16,13 @@ async def summarize_next_meeting() -> bool:
             UPDATE interactions SET summary_available_at = clock_timestamp() + interval '5 minutes'
             WHERE id = (SELECT id FROM interactions WHERE summary_available_at <= now()
                         ORDER BY summary_available_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
-            RETURNING id, subject, notes, summary_available_at
+            RETURNING id, subject, notes, summary_available_at, interaction_type, interaction_date,
+                      details, discussed_products
         """))).first()
     if job is None:
         return False
 
-    summary = await summarize_notes(job.subject, job.notes)
+    summary = await summarize_notes(job.subject, summary_text(job._mapping))
     async with SessionLocal.begin() as db:
         # A concurrent edit or a new lease invalidates this result.
         result = await db.execute(text("""
