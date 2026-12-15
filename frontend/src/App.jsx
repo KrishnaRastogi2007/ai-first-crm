@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   MessagesSquare,
   Users,
+  Mail,
   ShieldCheck,
   NotebookPen,
   CircleUser,
@@ -14,6 +15,7 @@ import {
 import Login from "./features/auth/Login";
 import Workspace from "./pages/Workspace";
 import ChatPanel from "./components/ai/ChatPanel";
+import MailDelivery from "./features/mail/MailDelivery";
 import Account from "./features/account/Account";
 import ChatHistory from "./features/account/ChatHistory";
 import AccountSettings from "./features/account/AccountSettings";
@@ -26,6 +28,7 @@ const sections = [
   ["chat", "AI Assistant", MessagesSquare],
   ["users", "Users", Users],
   ["audit", "Audit History", ShieldCheck],
+  ["mail", "Mail Delivery", Mail],
   ["account", "My Account", CircleUser],
 ];
 const accountPages = ["#/account", "#/account/history", "#/account/phone", "#/account/password"];
@@ -54,7 +57,7 @@ function Shell({ user }) {
     ([id]) =>
       id === "account" ||
       (user.role !== "compliance_officer" &&
-        (id !== "audit" || user.role === "admin") &&
+        (!["audit", "mail"].includes(id) || user.role === "admin") &&
         (id !== "users" || ["admin", "sales_manager"].includes(user.role))),
   );
   const title = allowed.find(([id]) => id === activePage)[1];
@@ -111,6 +114,8 @@ function Shell({ user }) {
               : accountPage && accountPage !== "#/account"
               ? <AccountSettings key={accountPage} phonePage={accountPage === "#/account/phone"} />
               : <Account />
+          ) : activePage === "mail" && user.role === "admin" ? (
+            <MailDelivery />
           ) : activePage === "chat" ? (
             <ChatPanel />
           ) : (

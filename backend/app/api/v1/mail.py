@@ -2,11 +2,15 @@
 import hmac
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
+from app.core.authorization import Permission
 from app.core.config import settings
+from app.core.dependencies import require_permission
 from app.db.database import get_db
 
 router = APIRouter()
@@ -67,3 +71,30 @@ async def brevo_event(event: DeliveryEvent, authorization: str = Header(""), db=
           AND mail_delivery.status <> excluded.status
     """), {"id": message_id, "status": status})
     await db.commit()
+
+
+DeliveryStatus = Literal[
+    "accepted", "delivered", "deferred", "soft_bounce", "hard_bounce", "blocked", "invalid"
+]
+
+
+@router.get("/mail/deliveries", dependencies=[Depends(require_permission(Permission.MAIL_READ))])
+async def list_deliveries(
+    kind: Literal["reset", "reminder"] | None = None,
+    status: DeliveryStatus | None = None,
+    page: int = Query(1, ge=1, le=2147483647),
+    db=Depends(get_db),
+):
+    """Return a limited, read-only view of mail receipts for administrators."""
+    limit = 20
+    result = await db.execute(text("""
+        SELECT kind, record_id, status, sent_at, error_at, complaint_at,
+               greatest(updated_at, sent_at, error_at, complaint_at) AS last_activity
+        FROM mail_delivery
+        WHERE (CAST(:kind AS text) IS NULL OR kind = :kind)
+          AND (CAST(:status AS text) IS NULL OR status = :status)
+        ORDER BY last_activity DESC, message_id DESC
+        LIMIT :size OFFSET :offset
+    """), {"kind": kind, "status": status, "size": limit + 1, "offset": (page - 1) * limit})
+    rows = result.mappings().all()
+    return {"items": rows[:limit], "has_more": len(rows) > limit}

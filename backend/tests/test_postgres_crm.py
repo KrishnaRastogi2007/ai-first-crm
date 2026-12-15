@@ -122,6 +122,7 @@ async def test_crm_write_and_audit(monkeypatch):
                     assert (await client.get("users", headers=headers, params=filters)).status_code == 403
                 assert (await client.get("hcps", headers=headers)).status_code == hcps_status
                 assert (await client.get("audit", headers=headers)).status_code == 403
+                assert (await client.get("mail/deliveries", headers=headers)).status_code == 403
             logout = await client.post("auth/logout", json={"refresh_token": tokens["refresh_token"]})
             assert logout.status_code == 200
             assert (await client.get("users")).status_code == 401
@@ -417,6 +418,13 @@ async def test_crm_write_and_audit(monkeypatch):
                 """), {"id": deliver.return_value})).one()
                 assert receipt.status == "delivered"
                 assert receipt.sent_at and receipt.error_at and receipt.complaint_at
+            deliveries = await client.get("mail/deliveries?kind=reset&status=delivered")
+            assert deliveries.status_code == 200
+            rows = deliveries.json()["items"]
+            assert len(rows) == 1 and rows[0]["record_id"] == admin.id
+            assert set(rows[0]) == {"kind", "record_id", "status", "last_activity",
+                                    "sent_at", "error_at", "complaint_at"}
+            assert (await client.get("mail/deliveries?kind=reminder&status=delivered")).json()["items"] == []
             token = parse_qs(urlsplit(link).fragment)["token"][0]
             reset = {"token": token, "new_password": "Another-password2!"}
             for _ in range(2):

@@ -379,10 +379,10 @@ export default function Workspace({ page, title, user }) {
               >
                 {(page === "hcps"
                   ? ["keyword", "name", "specialty", "email", "organization"]
-                  : ["subject", "hcp_id"]
+                  : ["subject", "interaction_id", "hcp_id"]
                 ).map((k) => (
                   <option key={k} value={k}>
-                    {label(k)}
+                    {k === "interaction_id" ? "Interaction ID" : label(k)}
                   </option>
                 ))}
               </select>
@@ -402,11 +402,15 @@ export default function Workspace({ page, title, user }) {
               <Search size={16} />
               <input
                 type={searchBy === "hcp_id" ? "number" : "search"}
+                inputMode={searchBy === "interaction_id" ? "numeric" : undefined}
                 aria-label="Search records"
-                placeholder={"Search " + title}
+                placeholder={searchBy === "interaction_id" ? "Enter interaction ID" : "Search " + title}
                 value={search}
                 onChange={(e) => {
-                  filter(e.target.value);
+                  const value = e.target.value;
+                  if (searchBy === "interaction_id" && value &&
+                      (!/^\d{1,10}$/.test(value) || Number(value) < 1 || Number(value) > 2147483647)) return;
+                  filter(value);
                   turn(1);
                 }}
               />

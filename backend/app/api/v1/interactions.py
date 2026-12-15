@@ -41,12 +41,13 @@ async def get_interactions(
     page:int = Query(1,ge=1),
     limit:int = Query(20,ge=1,le=50),
     hcp_id: int | None = Query(None, gt=0),
+    interaction_id: int | None = Query(None, gt=0, le=2147483647),
     subject: str | None = Query(None, min_length=1, max_length=100),
     service: InteractionService = Depends(get_interaction_service),
     current_user=Depends(require_permission(Permission.INTERACTION_READ)),
 ):
     return await service.get_all_interactions(page, limit, owner_id=field_rep_id(current_user),
-                                              hcp_id=hcp_id, subject=subject)
+                                              hcp_id=hcp_id, subject=subject, interaction_id=interaction_id)
 
 
 @router.get("/interactions/{id}", response_model=InteractionResponse)

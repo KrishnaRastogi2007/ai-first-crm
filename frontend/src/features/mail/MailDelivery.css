@@ -1,0 +1,44 @@
+.mail-page { color: #172b46; container-type: inline-size; }
+.mail-page .heading, .mail-page footer { flex-wrap: wrap; }
+.mail-filters {
+  display: flex;
+  gap: 16px;
+  align-items: end;
+  flex-wrap: wrap;
+  padding: 20px;
+}
+.mail-filters label { display: grid; gap: 7px; font-size: 15px; font-weight: 650; }
+.mail-filters select { min-height: 44px; font-weight: 500; font-size: 16px; }
+.mail-filters small { margin: auto 0 10px auto; color: #485b72; font-size: 14px; }
+.mail-grid {
+  display: grid;
+  grid-template-columns: 1.15fr .9fr 1fr 1.45fr 20px;
+  gap: 14px;
+  align-items: center;
+  padding: 18px 22px;
+  line-height: 1.5;
+}
+.mail-head { background: #eaf1fc; font-weight: 650; padding-block: 13px; }
+.mail-row { border-top: 1px solid #dae2ed; }
+.mail-row summary { list-style: none; cursor: pointer; }
+.mail-row summary::-webkit-details-marker { display: none; }
+.mail-row summary:hover, .mail-row[open] { background: #f5f9ff; }
+.mail-row summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
+.mail-row[open] svg { transform: rotate(180deg); }
+.mail-state { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: #a32822; font-size: 14px; }
+.mail-badge { padding: 4px 11px; border-radius: 20px; background: #ffe9e7; font-weight: 650; }
+.mail-badge[data-status="delivered"] { color: #066241; background: #daf6e9; }
+.mail-badge[data-status="accepted"] { color: #164a9b; background: #e3eeff; }
+.mail-badge:is([data-status="deferred"], [data-status="soft_bounce"]) { color: #854405; background: #fff1cb; }
+.mail-row dl { display: flex; gap: 16px 40px; flex-wrap: wrap; margin: 0; padding: 4px 22px 20px; }
+.mail-row dt { color: #40556d; font-size: 14px; font-weight: 600; }
+.mail-row dd { margin: 5px 0 0; }
+@container (max-width: 780px) {
+  .mail-head { display: none; }
+  .mail-row summary { grid-template-columns: 1fr 20px; gap: 7px; padding: 16px; }
+  .mail-row summary > svg { grid-area: 1 / 2; }
+  .mail-row summary > :is(span, time) { grid-column: 1; }
+  .mail-row summary > time { font-size: 14px; color: #40556d; }
+  .mail-filters label { flex: 1 1 180px; }
+  .mail-filters small { margin: 0; }
+}

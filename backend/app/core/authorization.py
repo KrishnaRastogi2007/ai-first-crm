@@ -25,6 +25,7 @@ class Permission(str, Enum):
     FOLLOWUP_UPDATE = "followups:update"
     FOLLOWUP_DELETE = "followups:delete"
 
+    MAIL_READ = "mail:read"
     AUDIT_READ = "audit:read"
     CHAT_USE = "chat:use"
 
@@ -49,6 +50,7 @@ ROLE_PERMISSIONS = MappingProxyType(
                 Permission.FOLLOWUP_CREATE,
                 Permission.FOLLOWUP_UPDATE,
                 Permission.FOLLOWUP_DELETE,
+                Permission.MAIL_READ,
                 Permission.AUDIT_READ,
             }
         ),
