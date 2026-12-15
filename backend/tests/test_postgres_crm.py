@@ -112,7 +112,7 @@ async def test_crm_write_and_audit(monkeypatch):
             assert empty_page.json()["items"] == [] and empty_page.json()["total"] == 1
             for filters in ({"phone": "---"}, {"user_id": 0}, {"role": "invalid"}):
                 assert (await client.get("users", params=filters)).status_code == 422
-            for member, users_status, hcps_status in ((manager, 200, 200), (compliance, 403, 403)):
+            for member, users_status, hcps_status in ((manager, 200, 200), (compliance, 200, 200)):
                 role_login = await client.post("auth/login", data={"username": member.email, "password": password})
                 assert role_login.status_code == 200
                 headers = {"Authorization": f"Bearer {role_login.json()['access_token']}"}
@@ -121,8 +121,22 @@ async def test_crm_write_and_audit(monkeypatch):
                 for filters in ({"name": "rep"}, {"is_active": "false"}):
                     assert (await client.get("users", headers=headers, params=filters)).status_code == 403
                 assert (await client.get("hcps", headers=headers)).status_code == hcps_status
-                assert (await client.get("audit", headers=headers)).status_code == 403
-                assert (await client.get("mail/deliveries", headers=headers)).status_code == 403
+                allowed = member.role == "compliance_officer"
+                assert (await client.get("audit", headers=headers)).status_code == (200 if allowed else 403)
+                assert (await client.get("mail/deliveries", headers=headers)).status_code == (200 if allowed else 403)
+                if allowed:
+                    compliance_headers = headers
+                    directory = (await client.get("users", headers=headers)).json()["items"]
+                    assert set(directory[0]) == {"id", "name", "role", "is_active"}
+                    assert (await client.get("mail/deliveries?kind=reset", headers=headers)).status_code == 403
+                    assert (await client.post("followups", headers=headers, json={})).status_code == 403
+                    product = await client.post("products", json={"name": "Test catalog entry", "pricing": "INR 100"})
+                    assert product.status_code == 201, product.text
+                    product_id = product.json()["id"]
+                    reviewed = await client.put(f"products/{product_id}/compliance", headers=headers,
+                                                json={"status": "approved"})
+                    assert reviewed.status_code == 200, reviewed.text
+                    assert (await client.post("products", headers=headers, json={"name": "Blocked"})).status_code == 403
             logout = await client.post("auth/logout", json={"refresh_token": tokens["refresh_token"]})
             assert logout.status_code == 200
             assert (await client.get("users")).status_code == 401
@@ -236,6 +250,14 @@ async def test_crm_write_and_audit(monkeypatch):
             replay = await client.post("interactions", json=data, headers=key)
             assert replay.json()["id"] == created.json()["id"]
             iid = created.json()["id"]
+            reviewed = await client.put(f"interactions/{iid}/compliance", headers=compliance_headers,
+                                        json={"status": "flagged", "remark": "Review requested"})
+            assert reviewed.status_code == 200, reviewed.text
+            flagged = await client.get("interactions?compliance_status=flagged", headers=compliance_headers)
+            assert iid in [item["id"] for item in flagged.json()["items"]]
+            assert (await client.get(f"interactions/{iid}/compliance", headers={"Authorization": f"Bearer {rep_access}"})).status_code == 403
+            audit = await client.get("audit?role=compliance_officer", headers=compliance_headers)
+            assert any(row["resource"] == "interaction_reviews" for row in audit.json())
             tools = {tool.name: tool for tool in get_hcp_tools()}
             admin_config = {"configurable": {"__crm_access_token": fresh_tokens["access_token"]}}
             rep_config = {"configurable": {"__crm_access_token": rep_access}}

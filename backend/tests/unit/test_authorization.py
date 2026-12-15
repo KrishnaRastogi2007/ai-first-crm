@@ -19,7 +19,7 @@ from app.modules.interaction.models import Interaction
 from app.audit.router import router as audit_router
 
 
-@pytest.mark.parametrize("role", ["compliance_officer", "sales_manager", "field_representative"])
+@pytest.mark.parametrize("role", ["sales_manager", "field_representative"])
 async def test_audit_feed_denies_non_admin_roles(role):
     app = FastAPI()
     app.include_router(audit_router)

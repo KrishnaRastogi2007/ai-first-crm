@@ -78,14 +78,20 @@ DeliveryStatus = Literal[
 ]
 
 
-@router.get("/mail/deliveries", dependencies=[Depends(require_permission(Permission.MAIL_READ))])
+@router.get("/mail/deliveries")
 async def list_deliveries(
     kind: Literal["reset", "reminder"] | None = None,
     status: DeliveryStatus | None = None,
+    activity: Literal["error", "complaint"] | None = None,
     page: int = Query(1, ge=1, le=2147483647),
+    user=Depends(require_permission(Permission.MAIL_READ)),
     db=Depends(get_db),
 ):
     """Return a limited, read-only view of mail receipts for administrators."""
+    if user.role == "compliance_officer":
+        if kind == "reset":
+            raise HTTPException(403, "Password reset receipts require admin access")
+        kind = "reminder"
     limit = 20
     result = await db.execute(text("""
         SELECT kind, record_id, status, sent_at, error_at, complaint_at,
@@ -93,8 +99,11 @@ async def list_deliveries(
         FROM mail_delivery
         WHERE (CAST(:kind AS text) IS NULL OR kind = :kind)
           AND (CAST(:status AS text) IS NULL OR status = :status)
+          AND (CAST(:activity AS text) IS NULL OR
+               (:activity = 'error' AND error_at IS NOT NULL) OR
+               (:activity = 'complaint' AND complaint_at IS NOT NULL))
         ORDER BY last_activity DESC, message_id DESC
         LIMIT :size OFFSET :offset
-    """), {"kind": kind, "status": status, "size": limit + 1, "offset": (page - 1) * limit})
+    """), {"kind": kind, "status": status, "activity": activity, "size": limit + 1, "offset": (page - 1) * limit})
     rows = result.mappings().all()
     return {"items": rows[:limit], "has_more": len(rows) > limit}

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Header, HTTPException,Query
 from app.core.authorization import Permission, field_rep_id
 from app.core.dependencies import get_followup_service,require_permission
@@ -11,10 +13,11 @@ router = APIRouter()
 async def get_followups(
     page:int = Query(1,ge=1),
     limit:int = Query(20,ge=1,le=50),
+    status: Literal["pending", "in_progress", "completed", "cancelled"] | None = None,
     service: FollowUpService = Depends(get_followup_service),
     current_user=Depends(require_permission(Permission.FOLLOWUP_READ)),
 ):
-    return await service.get_all_followups(page, limit, assignee_id=field_rep_id(current_user))
+    return await service.get_all_followups(page, limit, assignee_id=field_rep_id(current_user), status=status)
 
 
 @router.get("/followups/{id}", response_model=FollowUpResponse)

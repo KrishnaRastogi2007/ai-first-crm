@@ -24,6 +24,9 @@ class HCP(Base):
 
     name: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
 
+    registration_number: Mapped[str | None] = mapped_column(String(100))
+    registration_source: Mapped[str | None] = mapped_column(String(200))
+
     specialty: Mapped[str | None] = mapped_column(String(150), index=True)
     specializations: Mapped[list["Specialization"]] = relationship(
         secondary="hcp_specializations",

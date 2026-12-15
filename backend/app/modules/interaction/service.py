@@ -15,7 +15,7 @@ class InteractionService:
 
     async def get_all_interactions(self, page: int, limit: int, owner_id: int | None = None,
                                    hcp_id: int | None = None, subject: str | None = None,
-                                   interaction_id: int | None = None):
+                                   interaction_id: int | None = None, compliance_status: str | None = None):
         offset = (page-1)*limit
         items,total = await self.repository.get_all(
             limit=limit,
@@ -24,6 +24,7 @@ class InteractionService:
             hcp_id=hcp_id,
             subject=subject,
             interaction_id=interaction_id,
+            compliance_status=compliance_status,
         )
         pages = (total + limit - 1) // limit
 

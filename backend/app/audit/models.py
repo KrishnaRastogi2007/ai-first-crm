@@ -4,6 +4,8 @@ from pydantic import BaseModel
 
 class AuditEvent(BaseModel):
     id: int
+    actor_name: str | None = None
+    actor_role: str | None = None
     actor_id: int | None
     resource: str
     record_id: int

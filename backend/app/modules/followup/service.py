@@ -27,12 +27,13 @@ class FollowUpService:
         if await self.interaction_repository.get_by_id(interaction_id) is None:
             raise HTTPException(404, "Interaction Not Found")
 
-    async def get_all_followups(self, page: int, limit: int, assignee_id: int | None = None):
+    async def get_all_followups(self, page: int, limit: int, assignee_id: int | None = None, status: str | None = None):
         offset = (page - 1)*limit
         items,total = await self.repository.get_all(
             limit=limit,
             offset=offset,
             assigned_to=assignee_id,
+            status=status,
         )
         pages = (total + limit - 1) // limit
         return{

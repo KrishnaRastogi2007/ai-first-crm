@@ -1,3 +1,4 @@
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from app.core.authorization import Permission
 from app.core.dependencies import get_current_user, get_user_service, require_permission
@@ -86,7 +87,22 @@ async def revoke_device(session_id: int, current_user=Depends(get_current_user),
     await service.repository.revoke_session_family(current_user.id, family)
 
 
-@router.get("/users", response_model=PaginatedUserResponse)
+class DirectoryMember(BaseModel):
+    id: int
+    name: str
+    role: str
+    is_active: bool
+
+
+class DirectoryPage(BaseModel):
+    items: list[DirectoryMember]
+    page: int
+    limit: int
+    total: int
+    pages: int
+
+
+@router.get("/users", response_model=PaginatedUserResponse | DirectoryPage)
 async def get_users(
     page:int = Query(1,ge=1),
     limit:int = Query(20,ge=1,le=50),
@@ -94,6 +110,15 @@ async def get_users(
     service: UserService = Depends(get_user_service),
     current_user=Depends(require_permission(Permission.USERS_READ)),
 ):
+    if current_user.role == "compliance_officer":
+        if filters.model_dump(exclude_none=True):
+            raise HTTPException(403, "Only administrators can search users")
+        result = await service.get_all_users(page, limit)
+        result["items"] = [
+            {"id": member.id, "name": member.name, "role": member.role, "is_active": member.is_active}
+            for member in result["items"]
+        ]
+        return result
     if not filters.model_dump(exclude_none=True):
         return await service.get_all_users(page, limit)
     if current_user.role != "admin":
@@ -112,7 +137,7 @@ async def update_my_phone(data: UserPhoneUpdate, current_user=Depends(get_curren
     return await service.repository.update_user(current_user, {"phone": data.phone})
 
 
-@router.get("/users/{id}", response_model=UserResponse)
+@router.get("/users/{id}", response_model=UserResponse | DirectoryMember)
 async def get_user(
     id: int,
     service: UserService = Depends(get_user_service),
@@ -123,6 +148,8 @@ async def get_user(
     if user is None:
         raise HTTPException(status_code=404, detail="User Not Found")
 
+    if current_user.role == "compliance_officer":
+        return DirectoryMember.model_validate(user, from_attributes=True)
     return user
 
 @router.patch("/users/{id}/role", response_model=UserResponse)

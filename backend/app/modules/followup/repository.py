@@ -8,8 +8,10 @@ class FollowUpRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_all(self, limit: int, offset: int, assigned_to: int | None = None):
+    async def get_all(self, limit: int, offset: int, assigned_to: int | None = None, status: str | None = None):
         filters = [] if assigned_to is None else [FollowUp.assigned_to == assigned_to]
+        if status:
+            filters.append(FollowUp.status == status)
         result = await self.db.execute(
             select(FollowUp)
             .where(*filters)

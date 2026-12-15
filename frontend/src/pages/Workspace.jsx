@@ -10,11 +10,12 @@ import {
 import { api, write } from "../app/api";
 import AudioPanel from "../features/interactions/AudioPanel";
 import InteractionForm from "../features/interactions/InteractionForm";
+import ReviewPanel from "../features/compliance/ReviewPanel";
 import SpecializationPicker from "../features/hcps/SpecializationPicker";
 import { formatLabel as label } from "../utils/formatLabel";
 import "./Workspace.css";
 const fields = {
-  hcps: ["name", "organization", "email", "phone"],
+  hcps: ["registration_number", "registration_source", "name", "organization", "email", "phone"],
   interactions: ["hcp_id", "subject", "interaction_type", "notes"],
   followups: ["interaction_id", "assigned_to", "due_date", "status", "notes"],
 };
@@ -23,7 +24,7 @@ const columns = {
   interactions: ["id", "subject", "interaction_type", "interaction_date", "hcp_id"],
   followups: ["id", "assigned_to", "due_date", "status"],
   users: ["id", "name", "email", "phone", "role", "is_active"],
-  audit: ["created_at", "resource", "action", "actor_id"],
+  audit: ["created_at", "resource", "record_id", "action", "actor_name", "actor_role"],
 };
 const options = {
   interaction_type: [
@@ -44,7 +45,7 @@ const options = {
 };
 const formattedValues = new Set(["role", "status", "interaction_type", "resource", "action", "source"]);
 const userSearchFields = { name: "Name", email: "Email", phone: "Phone Number", user_id: "User ID" };
-const hcpFieldLimits = { name: 50, email: 50, phone: 32, organization: 100 };
+const hcpFieldLimits = { name: 50, email: 50, phone: 32, organization: 100, registration_number: 100, registration_source: 200 };
 const hcpFieldRules = {
   name: [value => /\p{L}/u.test(value) && /^[\p{L}\p{M} .,'â€™\-]+$/u.test(value), "Enter a valid HCP name using letters."],
   email: [value => !/^gmail\.com/i.test(value) && /@gmail\.com$/i.test(value), "Check the Gmail username and put @gmail.com at the end."],
@@ -154,6 +155,11 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
   );
 }
 export default function Workspace({ page, title, user }) {
+  const officer = user.role === "compliance_officer";
+  const internal = ["admin", "sales_manager", "compliance_officer"].includes(user.role);
+  const [followupStatus, setFollowupStatus] = useState("");
+  const [reviewStatus, setReviewStatus] = useState("");
+  const [auditFilters, setAuditFilters] = useState({});
   const [index, turn] = useState(1),
     [search, filter] = useState(""),
     [searchBy, setSearchBy] = useState(page === "hcps" ? "keyword" : page === "users" ? "name" : "subject"),
@@ -173,9 +179,12 @@ export default function Workspace({ page, title, user }) {
     fail("");
     const params = new URLSearchParams({ limit: "15" });
     if (page === "audit") {
+      for (const [key, value] of Object.entries(auditFilters)) if (value) params.set(key, value);
       if (cursors[index - 1]) params.set("before", cursors[index - 1]);
     } else {
       params.set("page", index);
+      if (page === "followups" && followupStatus) params.set("status", followupStatus);
+      if (page === "interactions" && reviewStatus) params.set("compliance_status", reviewStatus);
       if (page === "users" && user.role === "admin") {
         const value = search.trim();
         if (value && (searchBy !== "phone" || /[0-9]/.test(value))) params.set(searchBy, value);
@@ -202,7 +211,7 @@ export default function Workspace({ page, title, user }) {
     return () => {
       active = false;
     };
-  }, [page, index, search, searchBy, exact, rev, cursors, userRole, userStatus, user.role]);
+  }, [page, index, followupStatus, reviewStatus, auditFilters, search, searchBy, exact, rev, cursors, userRole, userStatus, user.role]);
   const rows = page === "audit" ? result : result?.items,
     admin = user.role === "admin",
     manager = admin || user.role === "sales_manager";
@@ -289,8 +298,9 @@ export default function Workspace({ page, title, user }) {
             (k) =>
               !(mode === "edit" && page === "interactions" && k === "hcp_id"),
           );
+  const tableColumns = officer && page === "users" ? ["id", "name", "role", "is_active"] : columns[page];
   const editable =
-    fields[page] &&
+    !officer && fields[page] &&
     !(page === "interactions" && !manager && record?.user_id !== user.id);
   return (
     <>
@@ -298,7 +308,7 @@ export default function Workspace({ page, title, user }) {
         <div>
           <h1>{title}</h1>
         </div>
-        {fields[page] && (
+        {!officer && fields[page] && (
           <div className="heading-actions">
             {page === "interactions" && (
               <button type="button" onClick={() => {
@@ -365,6 +375,41 @@ export default function Workspace({ page, title, user }) {
               </select>
             </div>
           )}
+          {page === "audit" && (
+            <div className="compliance-filters">
+              {[
+                ["actor", "Actor name", "search"], ["from_date", "From date (UTC)", "date"], ["to_date", "To date (UTC)", "date"],
+                ["role", "Actor role", ["admin", "sales_manager", "field_representative", "compliance_officer"]],
+                ["action", "Action", ["INSERT", "UPDATE", "DELETE"]],
+              ].map(([key, title, input]) => {
+                const change = e => { setAuditFilters({ ...auditFilters, [key]: e.target.value }); cursor([null]); turn(1); };
+                return <label key={key}>{title}{Array.isArray(input) ?
+                  <select value={auditFilters[key] || ""} onChange={change}>
+                    <option value="">All</option>
+                    {input.map(value => <option key={value} value={value}>{label(value)}</option>)}
+                  </select> : <input type={input} maxLength={100} value={auditFilters[key] || ""} onChange={change} />}
+                </label>;
+              })}
+            </div>
+          )}
+          {page === "followups" && (
+            <label>Follow-up status
+              <select value={followupStatus} onChange={e => { setFollowupStatus(e.target.value); turn(1); }}>
+                <option value="">All statuses</option>
+                {options.status.map(value => <option key={value} value={value}>{label(value)}</option>)}
+              </select>
+            </label>
+          )}
+          {page === "interactions" && internal && (
+            <label>Compliance status
+              <select value={reviewStatus} onChange={e => { setReviewStatus(e.target.value); turn(1); }}>
+                <option value="">All reviews</option>
+                <option value="pending_review">Pending Review</option>
+                <option value="verified">Verified</option>
+                <option value="flagged">Flagged</option>
+              </select>
+            </label>
+          )}
           {["hcps", "interactions"].includes(page) && (
             <div className="search">
               <select
@@ -421,7 +466,7 @@ export default function Workspace({ page, title, user }) {
           <table>
             <thead>
               <tr>
-                {columns[page].map((k) => (
+                {tableColumns.map((k) => (
                   <th key={k} scope="col">{page === "users" && k === "is_active" ? "Account Status" : label(k)}</th>
                 ))}
                 <th scope="col">Actions</th>
@@ -430,7 +475,7 @@ export default function Workspace({ page, title, user }) {
             <tbody>
               {rows?.map((r) => (
                 <tr key={r.id}>
-                  {columns[page].map((k) => (
+                  {tableColumns.map((k) => (
                     <td key={k}>
                       {page === "users" && k === "is_active" ? (
                         <span className={r.is_active ? "account-status is-active" : "account-status"}>
@@ -465,7 +510,7 @@ export default function Workspace({ page, title, user }) {
                     >
                       <ArrowUpRight size={15} aria-hidden="true" /> Details
                     </button>
-                    {page === "interactions" && (
+                    {!officer && page === "interactions" && (
                       <button
                         onClick={() => {
                           select(r);
@@ -568,6 +613,27 @@ export default function Workspace({ page, title, user }) {
                     }
                   }}
                 />
+              ) : page === "audit" ? (
+                <section className="card compliance-panel">
+                  <h3>{label(record.resource)} #{record.record_id}</h3>
+                  <p>{record.actor_name || (record.actor_id ? "User #" + record.actor_id : "System")}
+                    {record.actor_role && " · " + label(record.actor_role)}
+                    {" · "}{label(record.action)}{" · "}{show("created_at", record.created_at)}
+                  </p>
+                  {Object.keys(record.changes || {}).length ? (
+                    <div className="scroll"><table>
+                      <thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
+                      <tbody>{Object.entries(record.changes).map(([key, value]) => (
+                        <tr key={key}><th scope="row">{label(key)}</th>
+                          {value?.changed ? <td colSpan={2}>Changed</td> : <>
+                            <td>{value?.old == null ? "—" : typeof value.old === "object" ? JSON.stringify(value.old) : String(value.old)}</td>
+                            <td>{value?.new == null ? "—" : typeof value.new === "object" ? JSON.stringify(value.new) : String(value.new)}</td>
+                          </>}
+                        </tr>
+                      ))}</tbody>
+                    </table></div>
+                  ) : <p>No field values available for this event.</p>}
+                </section>
               ) : (
                 <dl>
                   {Object.entries(record).filter(([k, v]) => page !== "hcps" || (k !== "assigned_to_name" && (k !== "specialty" || v))).map(([k, v]) => (
@@ -580,12 +646,15 @@ export default function Workspace({ page, title, user }) {
                   ))}
                 </dl>
               )}
+              {page === "interactions" && internal && (
+                <ReviewPanel key={record.id} id={record.id} editable={officer} onSave={() => reload(v => v + 1)} />
+              )}
               <div className="actions">
                 {editable && <button onClick={() => edit("edit")}>Edit</button>}
                 {manager && page === "hcps" && (
                   <button onClick={() => edit("assign")}>Assign HCP</button>
                 )}
-                {fields[page] && (manager || page === "hcps") && (
+                {!officer && fields[page] && (manager || page === "hcps") && (
                   <button
                     disabled={busy}
                     onClick={() =>

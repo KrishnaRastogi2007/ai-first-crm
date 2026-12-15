@@ -100,6 +100,8 @@ class HCPService:
             email=hcp_data.email,
             phone=hcp_data.phone,
             organization=hcp_data.organization,
+            registration_number=hcp_data.registration_number,
+            registration_source=hcp_data.registration_source,
             assigned_to=assigned_to,
         )
 

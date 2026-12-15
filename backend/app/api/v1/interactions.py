@@ -1,3 +1,4 @@
+from app.api.v1.compliance import ReviewStatus
 from fastapi import APIRouter, Depends, Header, HTTPException,Query
 from app.core.authorization import Permission, field_rep_id
 from app.core.dependencies import get_interaction_service, require_permission
@@ -41,13 +42,18 @@ async def get_interactions(
     page:int = Query(1,ge=1),
     limit:int = Query(20,ge=1,le=50),
     hcp_id: int | None = Query(None, gt=0),
+    compliance_status: ReviewStatus | None = None,
     interaction_id: int | None = Query(None, gt=0, le=2147483647),
     subject: str | None = Query(None, min_length=1, max_length=100),
     service: InteractionService = Depends(get_interaction_service),
     current_user=Depends(require_permission(Permission.INTERACTION_READ)),
 ):
-    return await service.get_all_interactions(page, limit, owner_id=field_rep_id(current_user),
-                                              hcp_id=hcp_id, subject=subject, interaction_id=interaction_id)
+    if compliance_status and current_user.role not in {"admin", "sales_manager", "compliance_officer"}:
+        raise HTTPException(403, "Internal compliance filter")
+    return await service.get_all_interactions(
+        page, limit, owner_id=field_rep_id(current_user), hcp_id=hcp_id, subject=subject,
+        interaction_id=interaction_id, compliance_status=compliance_status,
+    )
 
 
 @router.get("/interactions/{id}", response_model=InteractionResponse)

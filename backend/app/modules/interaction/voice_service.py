@@ -296,7 +296,7 @@ class VoiceService:
     async def close(self, user: Users, draft_id: int, *, withdraw: bool):
         # An owner can revoke consent even after reassignment or a role change.
         # Admins may action an HCP privacy request without reading draft content.
-        owner_id = None if withdraw and has_permission(user.role, Permission.AUDIT_READ) else user.id
+        owner_id = None if withdraw and user.role == "admin" else user.id
         draft = await self.repository.get(draft_id, owner_id, lock=True)
         if draft is None:
             raise HTTPException(404, "Voice draft not found")
@@ -403,7 +403,7 @@ class VoiceService:
                 if owner is not None and fields["assigned_to"] != owner:
                     raise HTTPException(403, "Field representatives can only assign follow-ups to themselves")
                 assignee = await self.db.get(Users, fields["assigned_to"], populate_existing=True)
-                if not assignee or not assignee.is_active or not has_permission(assignee.role, Permission.FOLLOWUP_READ):
+                if not assignee or not assignee.is_active or not has_permission(assignee.role, Permission.FOLLOWUP_UPDATE):
                     raise HTTPException(422, "Select an active CRM user")
             for field, value in fields.items():
                 setattr(task, field, value)

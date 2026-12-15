@@ -1,4 +1,4 @@
-from sqlalchemy import select , func
+from sqlalchemy import select, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.interaction.models import Interaction
@@ -11,12 +11,17 @@ class InteractionRepository:
 
     async def get_all(self, limit: int, offset: int, user_id: int | None = None,
                       hcp_id: int | None = None, subject: str | None = None,
-                      interaction_id: int | None = None):
+                      interaction_id: int | None = None, compliance_status: str | None = None):
         filters = [] if user_id is None else [Interaction.user_id == user_id]
         if hcp_id is not None:
             filters.append(Interaction.hcp_id == hcp_id)
         if interaction_id is not None:
             filters.append(Interaction.id == interaction_id)
+        if compliance_status:
+            filters.append(text("""
+                COALESCE((SELECT status FROM interaction_reviews WHERE interaction_id=interactions.id),
+                         'pending_review') = :compliance_status
+            """).bindparams(compliance_status=compliance_status))
         if subject:
             filters.append(Interaction.subject.icontains(subject, autoescape=True))
         result = await self.db.execute(

@@ -1,0 +1,11 @@
+.compliance-page { display: grid; gap: 16px; max-width: 1000px; }
+.compliance-panel { margin-block: 12px; color: #172b46; }
+.compliance-panel form { display: grid; gap: 12px; margin-top: 15px; }
+.compliance-panel label, .compliance-filters label { display: grid; gap: 6px; font-weight: 600; }
+.compliance-panel summary { cursor: pointer; }
+.compliance-panel button { justify-self: start; }
+.compliance-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.compliance-remark { white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-review] { text-transform: capitalize; }
+[data-review="verified"], [data-review="approved"] { color: #087052; }
+[data-review="flagged"], [data-review="rejected"] { color: #a12625; }

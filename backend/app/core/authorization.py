@@ -26,6 +26,7 @@ class Permission(str, Enum):
     FOLLOWUP_DELETE = "followups:delete"
 
     MAIL_READ = "mail:read"
+    COMPLIANCE_REVIEW = "compliance:review"
     AUDIT_READ = "audit:read"
     CHAT_USE = "chat:use"
 
@@ -88,7 +89,11 @@ ROLE_PERMISSIONS = MappingProxyType(
                 Permission.FOLLOWUP_UPDATE,
             }
         ),
-        "compliance_officer": frozenset(),
+        "compliance_officer": frozenset({
+            Permission.COMPLIANCE_REVIEW, Permission.AUDIT_READ, Permission.MAIL_READ,
+            Permission.HCP_READ, Permission.INTERACTION_READ, Permission.FOLLOWUP_READ,
+            Permission.USERS_READ,
+        }),
     }
 )
 

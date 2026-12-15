@@ -78,6 +78,8 @@ class HCPReplace(BaseModel):
     email: HCPEmail | None = None
     phone: HCPPhone | None = None
     organization: HCPOrganization | None = None
+    registration_number: str | None = Field(None, max_length=100)
+    registration_source: str | None = Field(None, max_length=200)
 
 
 class HCPCreate(HCPReplace):
@@ -94,6 +96,8 @@ class HCPResponse(BaseModel):
     email: str | None = None
     phone: str | None = None
     organization: str | None = None
+    registration_number: str | None = None
+    registration_source: str | None = None
     assigned_to: int | None = None
     assigned_to_name: str | None = None
 
@@ -110,6 +114,8 @@ class HCPPatch(BaseModel):
     email: HCPEmail | None = None
     phone: HCPPhone | None = None
     organization: HCPOrganization | None = None
+    registration_number: str | None = Field(None, max_length=100)
+    registration_source: str | None = Field(None, max_length=200)
 
 
 class PaginatedHCPResponse(BaseModel):

@@ -39,9 +39,10 @@ function Receipt({ row }) {
   );
 }
 
-export default function MailDelivery() {
-  const [kind, setKind] = useState("");
+export default function MailDelivery({ remindersOnly = false }) {
+  const [kind, setKind] = useState(remindersOnly ? "reminder" : "");
   const [status, setStatus] = useState("");
+  const [activity, setActivity] = useState("");
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState(null);
@@ -52,13 +53,14 @@ export default function MailDelivery() {
     const params = new URLSearchParams({ page });
     if (kind) params.set("kind", kind);
     if (status) params.set("status", status);
+    if (activity) params.set("activity", activity);
     setResult(null);
     setError("");
     api("mail/deliveries?" + params, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) setResult(data); })
       .catch(err => { if (!controller.signal.aborted) setError(err.message); });
     return () => controller.abort();
-  }, [kind, status, page, refresh]);
+  }, [kind, status, activity, page, refresh]);
 
   return (
     <div className="mail-page">
@@ -69,7 +71,7 @@ export default function MailDelivery() {
       <section className="card tablecard" aria-label="Email delivery records">
         <div className="mail-filters">
           <label>Mail type
-            <select value={kind} onChange={e => { setKind(e.target.value); setPage(1); }}>
+            <select disabled={remindersOnly} value={kind} onChange={e => { setKind(e.target.value); setPage(1); }}>
               <option value="">All mail types</option>
               {Object.entries(types).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </select>
@@ -78,6 +80,13 @@ export default function MailDelivery() {
             <select value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}>
               <option value="">All statuses</option>
               {Object.entries(statuses).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </select>
+          </label>
+          <label>Activity
+            <select value={activity} onChange={e => { setActivity(e.target.value); setPage(1); }}>
+              <option value="">All activity</option>
+              <option value="error">Sending errors</option>
+              <option value="complaint">Complaints</option>
             </select>
           </label>
           <small>Local time · {clock.resolvedOptions().timeZone}</small>
