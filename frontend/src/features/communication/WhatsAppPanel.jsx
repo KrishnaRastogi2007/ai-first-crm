@@ -25,7 +25,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
   const selection = product ? { product_id: product.id, product_version: product.version } : {};
   const [templates, setTemplates] = useState([]);
   const [selected, select] = useState("");
-  const [aiEnabled, setAiEnabled] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState(null);
   const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
   const [feedback, setFeedback] = useState("");
@@ -35,6 +35,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
   const template = templates.find(item => String(item.id) === selected);
   useEffect(() => {
     setLoading(true);
+    setAiEnabled(null);
     report("");
     setPreview(null);
     setDraft(null);
@@ -46,7 +47,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
       api(base + "/options", { signal: controller.signal }).catch(() => null),
     ]).then(([products, items, activities, options]) => {
       if (controller.signal.aborted) return;
-      setAiEnabled(options?.ai_draft_enabled === true);
+      setAiEnabled(options?.ai_draft_enabled ?? null);
       setBrochures(products);
       setHistory(activities);
       setTemplates(items);
@@ -108,12 +109,19 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
           const result = await api(path + "/preview?" + new URLSearchParams({ template_id: selected, ...selection }));
           setPreview({ ...result, request_id: crypto.randomUUID() });
         })}>Preview message</button>
-        {aiEnabled && <button type="button" onClick={() => run(async () => {
+        <button type="button" disabled={aiEnabled !== true} onClick={() => run(async () => {
           const result = await write(path + "/draft", {});
           setPreview(null);
           setDraft({ ...result, request_id: crypto.randomUUID() });
-        })}>{"\u2728"} Draft with AI</button>}
+        })}>{"\u2728"} Draft with AI</button>
       </div>
+      {!loading && aiEnabled === false && <p className="whatsapp-empty">
+        AI drafting is turned off on this server. Ask an admin to enable it.
+      </p>}
+      {!loading && aiEnabled === null && <p className="whatsapp-empty">
+        Could not check AI draft availability.{" "}
+        <button type="button" onClick={() => refresh(n => n + 1)}>Retry</button>
+      </p>}
       {busy && <p role="status">Working...</p>}
       {draft && <div className="whatsapp-preview">
         <strong>To {draft.phone}</strong>
