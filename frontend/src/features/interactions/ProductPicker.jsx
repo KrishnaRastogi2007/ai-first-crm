@@ -2,7 +2,7 @@ import React, { useId, useState } from "react";
 import useProducts from "../compliance/useProducts";
 import "./ProductPicker.css";
 
-export default function ProductPicker({ products, onChange, initial = [], disabled }) {
+export default function ProductPicker({ products, onChange, initial = [], disabled, onPickSample }) {
   const id = useId();
   const [saved, setSaved] = useState(initial);
   const [query, setQuery] = useState("");
@@ -13,12 +13,12 @@ export default function ProductPicker({ products, onChange, initial = [], disabl
 
   return (
     <fieldset className="product-picker" disabled={disabled}>
-      <legend>Products discussed</legend>
+      <legend>{onPickSample ? "Choose sample product" : "Products discussed"}</legend>
       <label htmlFor={id}>Search approved products by ID or name</label>
       <input id={id} type="search" value={query} maxLength={150} placeholder="Product ID or name"
         onChange={e => { setQuery(e.target.value); setPage(1); }}
         onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
-      <small aria-live="polite">{selection.length} of 20 selected{selection.length === 20 && " - remove a product to add another"}</small>
+      {!onPickSample && <small aria-live="polite">{selection.length} of 20 selected{selection.length === 20 && " - remove a product to add another"}</small>}
       {error && <p role="alert">{error} <button type="button" onClick={reload}>Retry</button></p>}
       {!result && !error && <p role="status">Loading products...</p>}
       {result?.items.length === 0 && <p>No approved products found.</p>}
@@ -28,7 +28,10 @@ export default function ProductPicker({ products, onChange, initial = [], disabl
             const selected = selection.some(item => item.id === product.id);
             return <li key={product.id}>
               <button type="button" aria-pressed={selected} disabled={selected || selection.length >= 20}
-                onClick={() => update([...selection, { id: product.id, name: product.name }])}>
+                onClick={() => {
+                  if (onPickSample) onPickSample(product);
+                  else update([...selection, { id: product.id, name: product.name }]);
+                }}>
                 {selected ? "Added" : "Add"} {product.name} · Product ID {product.id}
                 {product.specifications && <small>{product.specifications.slice(0, 90)}{product.specifications.length > 90 && "..."}</small>}
               </button>
@@ -47,7 +50,7 @@ export default function ProductPicker({ products, onChange, initial = [], disabl
           </button>
         </li>)}
       </ul>}
-      {products === undefined && <input type="hidden" name="product_ids"
+      {!onPickSample && products === undefined && <input type="hidden" name="product_ids"
         value={JSON.stringify(selection.map(product => product.id))} />}
     </fieldset>
   );

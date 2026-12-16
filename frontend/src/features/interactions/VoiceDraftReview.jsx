@@ -1,3 +1,4 @@
+import ProductPicker from "./ProductPicker";
 import React, { useState } from "react";
 import { formatLabel } from "../../utils/formatLabel";
 
@@ -113,6 +114,7 @@ function CollectionEditor({ field, values, change }) {
 }
 
 function InteractionField({ field, value, change, current, evidence, include, toggle, existing }) {
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const title = labels[field];
   const options = field === "interaction_type" ? types : field === "sentiment" ? ["", "positive", "neutral", "negative", "mixed"] : null;
   return (
@@ -134,6 +136,13 @@ function InteractionField({ field, value, change, current, evidence, include, to
       {field === "sentiment" && !existing && !evidence && (
         <p>No clear HCP sentiment was found in the recording. Select a value if you can confirm it.</p>
       )}
+      {field === "samples" && <details onToggle={(e) => setCatalogOpen(e.currentTarget.open)}>
+        <summary>Select sample product from catalog</summary>
+        {catalogOpen && <ProductPicker disabled={value.length >= 100} onPickSample={(product) => {
+          toggle(true);
+          change([...value, { name: product.name, quantity: null }]);
+        }} />}
+      </details>}
       {field === "samples" && !include && <button type="button" disabled={value.length >= 100}
         onClick={() => {
           toggle(true);
