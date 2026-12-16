@@ -8,19 +8,12 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_PASSWORD: ci-only
-        ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       APP_ENV: testing
       APP_NAME: CRM CI
       API_BASE_URL: http://localhost:8000
-      DATABASE_URL: postgresql+asyncpg://postgres:ci-only@localhost/postgres
-      CRM_TEST_DATABASE_URL: postgresql+asyncpg://postgres:ci-only@localhost/postgres
+      DATABASE_URL: postgresql+asyncpg://crm_ci:ci-only@127.0.0.1/crm_ci
+      CRM_TEST_DATABASE_URL: postgresql+asyncpg://crm_ci:ci-only@127.0.0.1/crm_ci
       JWT_SECRET_KEY: ci-only-access-signing-key-at-least-32
       JWT_REFRESH_SECRET_KEY: ci-only-refresh-signing-key-at-least-32
     steps:
@@ -28,6 +21,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Start isolated PostgreSQL for tests
+        run: |
+          if ! command -v pg_lsclusters >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql
+          fi
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE crm_ci LOGIN PASSWORD 'ci-only'"
+          sudo -u postgres createdb --owner=crm_ci crm_ci
+          PGPASSWORD=ci-only psql -h 127.0.0.1 -U crm_ci -d crm_ci -v ON_ERROR_STOP=1 -c 'SELECT 1'
       - run: pip install -r requirements.txt
       - run: alembic upgrade head
       - run: alembic check
