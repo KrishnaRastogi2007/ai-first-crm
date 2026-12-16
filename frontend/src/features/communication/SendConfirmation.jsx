@@ -34,7 +34,7 @@ export default function SendConfirmation({ onConfirm }) {
     <label><input type="checkbox" checked={reminder} disabled={busy}
       onChange={e => setReminder(e.target.checked)} /> Create a follow-up for me in 3 days</label>
     <div>
-      <button type="button" disabled={busy} onClick={() => confirm(true)}>Yes, sent</button>
+      <button type="button" className="whatsapp-primary" disabled={busy} onClick={() => confirm(true)}>Yes, sent</button>
       <button type="button" disabled={busy} onClick={() => confirm(false)}>Cancel · mark abandoned</button>
     </div>
     {error && <p role="alert">{error}</p>}

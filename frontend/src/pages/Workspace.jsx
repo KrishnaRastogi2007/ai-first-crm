@@ -588,7 +588,8 @@ export default function Workspace({ page, title, user }) {
       </div>
       {error && !mode && <p role="alert">{error}</p>}
       {mode && (
-        <dialog open aria-label={mode === "whatsapp" ? "WhatsApp message" : "Record details"}>
+        <dialog open className={mode === "whatsapp" ? "whatsapp-dialog" : undefined}
+          aria-label={mode === "whatsapp" ? "WhatsApp message" : "Record details"}>
           <div className="toolbar">
             <h2>
               {mode === "whatsapp" ? "WhatsApp" : mode === "voice"

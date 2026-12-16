@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import WhatsAppActivity from "./WhatsAppActivity";
 import SendConfirmation from "./SendConfirmation";
 import TemplateEditor from "./TemplateEditor";
 import { api, write } from "../../app/api";
@@ -27,6 +28,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
   const [aiEnabled, setAiEnabled] = useState(false);
   const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [feedback, setFeedback] = useState("");
   const [error, report] = useState("");
   const [busy, setBusy] = useState(false);
   const [reload, refresh] = useState(0);
@@ -55,6 +57,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
 
   async function run(action) {
     setBusy(true);
+    setFeedback("");
     report("");
     try { await action(); } catch (e) {
       if ([403, 404, 409].includes(e.status)) { setPreview(null); setDraft(null); }
@@ -83,30 +86,34 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
     <fieldset disabled={busy || loading}>
       <legend>Compose message</legend>
       {loading && <p role="status">Loading templates and activity...</p>}
-      {!loading && !error && !templates.length && <p>No active templates available.</p>}
-      <label>Template<select value={selected} onChange={e => { select(e.target.value); setPreview(null); }}>
-        {templates.map(t => <option key={t.id} value={t.id}>{t.name}{t.active ? "" : " (inactive)"}</option>)}
-      </select></label>
-      <label>Product brochure (optional)
-        <select value={productId} onChange={e => {
-          setProductId(e.target.value); setPreview(null);
-          if (draft) setDraft({ ...draft, request_id: crypto.randomUUID() });
-        }}>
-          <option value="">No brochure</option>
-          {brochures.map(item => <option key={item.id} value={item.id}>{item.name} (ID {item.id})</option>)}
-        </select>
-      </label>
-      <button type="button" disabled={!template?.active} onClick={() => run(async () => {
-        setDraft(null);
-        setPreview(null);
-        const result = await api(path + "/preview?" + new URLSearchParams({ template_id: selected, ...selection }));
-        setPreview({ ...result, request_id: crypto.randomUUID() });
-      })}>Preview message</button>
-      {aiEnabled && <button type="button" onClick={() => run(async () => {
-        const result = await write(path + "/draft", {});
-        setPreview(null);
-        setDraft({ ...result, request_id: crypto.randomUUID() });
-      })}>{"\u2728"} Draft with AI</button>}
+      {!loading && !error && !templates.some(item => item.active) && <p>No active templates available.</p>}
+      <div className="whatsapp-fields">
+        <label>Template<select value={selected} onChange={e => { select(e.target.value); setPreview(null); }}>
+          {templates.map(t => <option key={t.id} value={t.id}>{t.name}{t.active ? "" : " (inactive)"}</option>)}
+        </select></label>
+        <label>Product brochure (optional)
+          <select value={productId} onChange={e => {
+            setProductId(e.target.value); setPreview(null);
+            if (draft) setDraft({ ...draft, request_id: crypto.randomUUID() });
+          }}>
+            <option value="">No brochure</option>
+            {brochures.map(item => <option key={item.id} value={item.id}>{item.name} (ID {item.id})</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="whatsapp-actions">
+        <button type="button" disabled={!template?.active} onClick={() => run(async () => {
+          setDraft(null);
+          setPreview(null);
+          const result = await api(path + "/preview?" + new URLSearchParams({ template_id: selected, ...selection }));
+          setPreview({ ...result, request_id: crypto.randomUUID() });
+        })}>Preview message</button>
+        {aiEnabled && <button type="button" onClick={() => run(async () => {
+          const result = await write(path + "/draft", {});
+          setPreview(null);
+          setDraft({ ...result, request_id: crypto.randomUUID() });
+        })}>{"\u2728"} Draft with AI</button>}
+      </div>
       {busy && <p role="status">Working...</p>}
       {draft && <div className="whatsapp-preview">
         <strong>To {draft.phone}</strong>
@@ -116,7 +123,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
               request_id: crypto.randomUUID() })} />
         </label>
         {product && <p>{product.name} brochure: {product.brochure_url}</p>}
-        <button type="button" className="whatsapp-row-action" disabled={!draft.message.trim()}
+        <button type="button" className="whatsapp-primary" disabled={!draft.message.trim()}
           onClick={() => run(async () => {
             await openWhatsApp("/draft/open", {
               message: draft.message, recipient_token: draft.recipient_token,
@@ -128,25 +135,29 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
         <button type="button" onClick={() => run(async () => {
           await openWhatsApp("/open", { template_id: Number(selected),
             fingerprint: preview.fingerprint, request_id: preview.request_id });
-        })} className="whatsapp-row-action">Open WhatsApp</button></div>}
-      {admin && <details><summary>Manage templates</summary>
+        })} className="whatsapp-primary">Open WhatsApp</button></div>}
+    </fieldset>
+    {error && <div className="whatsapp-feedback whatsapp-error" role="alert">
+      {error} <button type="button" onClick={() => refresh(n => n + 1)}>Reload panel</button>
+    </div>}
+    {feedback && <p className="whatsapp-feedback" role="status">{feedback}</p>}
+    <WhatsAppActivity history={history} disabled={busy || loading} onConfirm={setPending} />
+    {admin && <details className="whatsapp-section">
+      <summary>Manage templates</summary>
+      <fieldset className="whatsapp-template-editor" disabled={busy || loading}>
         <TemplateEditor key={selected + "-" + reload} template={template} save={(body, edit) => run(async () => {
           const saved = await write(base + "/templates" + (edit ? "/" + selected : ""), body, edit ? "PUT" : "POST");
           if (saved.id) select(String(saved.id));
-          setPreview(null); refresh(n => n + 1);
+          refresh(n => n + 1);
         })} />
-      </details>}
-      <details><summary>Recent WhatsApp activity</summary>
-        {history.length ? <ul>{history.map(item => <li key={item.id}>
-          {new Date(item.created_at).toLocaleString()} - {item.actor_name || "CRM user"} · {({ click_to_chat_requested: "Link requested", sent: "Marked as sent", sent_with_followup: "Marked as sent with follow-up", abandoned: "Abandoned" })[item.event]} {item.template_id === null ? "(AI draft)" : `(template ${item.template_id}, version ${item.template_version})`}
-          {item.is_own && item.event === "click_to_chat_requested" && <button type="button" onClick={() => setPending(item.id)}>Confirm status</button>}
-        </li>)}</ul> : <p>No link requests recorded.</p>}
-      </details>
-      {error && <p role="alert">{error} <button type="button" onClick={() => refresh(n => n + 1)}>Reload panel</button></p>}
-    </fieldset>
+      </fieldset>
+    </details>}
     {pending && <SendConfirmation key={pending} onConfirm={async (sent, reminder) => {
       await write(path + "/activities/" + pending + "/confirm", { sent, create_followup: reminder });
       setPending(null);
+      setFeedback(sent
+        ? (reminder ? "Message marked as sent. A follow-up is due in 3 days." : "Message marked as sent.")
+        : "WhatsApp attempt marked as abandoned.");
       refresh(n => n + 1);
     }} />}
   </section>;
