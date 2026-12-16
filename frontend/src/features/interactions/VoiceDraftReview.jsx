@@ -134,6 +134,11 @@ function InteractionField({ field, value, change, current, evidence, include, to
       {field === "sentiment" && !existing && !evidence && (
         <p>No clear HCP sentiment was found in the recording. Select a value if you can confirm it.</p>
       )}
+      {field === "samples" && !include && <button type="button" disabled={value.length >= 100}
+        onClick={() => {
+          toggle(true);
+          change([...value, { name: "", quantity: null }]);
+        }}>Add sample</button>}
       {include && (["samples", "voice_facts"].includes(field) ?
         <CollectionEditor field={field} values={value} change={change} /> :
         options ? <select aria-label={title} value={value} onChange={(e) => change(e.target.value)}>

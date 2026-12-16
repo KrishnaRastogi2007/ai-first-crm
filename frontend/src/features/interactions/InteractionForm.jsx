@@ -61,7 +61,7 @@ function Entries({
           ))}
         </datalist>
       )}
-      {samples && name.trim() && (
+      {samples && (
         <label>
           Quantity
           <input
@@ -90,7 +90,7 @@ function Entries({
           count(1);
         }}
       >
-        Add
+        {samples ? "Add sample" : "Add"}
       </button>
       {values.map((v, i) => (
         <p key={i}>
@@ -319,20 +319,20 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
             </label>
             <SentimentField key={hcp?.id || 0} notes={notes} outcomes={outcomes}
               value={sentiment} onChange={feel} />
+            <Entries
+              title="Samples distributed"
+              values={samples}
+              change={sample}
+              samples
+            />
             <details>
-              <summary>Optional details - attendees, materials and samples</summary>
+              <summary>Optional details - attendees and materials</summary>
               <Entries title="Attendees" values={attendees} change={people} />
               <Entries
                 title="Materials shared"
                 values={materials}
                 change={material}
                 searchable
-              />
-              <Entries
-                title="Samples distributed"
-                values={samples}
-                change={sample}
-                samples
               />
             </details>
             <h3>Follow-up actions</h3>
