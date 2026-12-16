@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from "react";
+import TemplateEditor from "./TemplateEditor";
 import { api, write } from "../../app/api";
 
 const base = "v2/whatsapp";
 
 export default function WhatsAppPanel({ hcpId, admin }) {
   const [expanded, expand] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [history, setHistory] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [selected, select] = useState("");
@@ -15,6 +17,9 @@ export default function WhatsAppPanel({ hcpId, admin }) {
   const template = templates.find(item => String(item.id) === selected);
   useEffect(() => {
     if (!expanded) return;
+    setLoading(true);
+    report("");
+    setPreview(null);
     const controller = new AbortController();
     Promise.all([
       api(base + "/templates", { signal: controller.signal }),
@@ -24,21 +29,26 @@ export default function WhatsAppPanel({ hcpId, admin }) {
       setHistory(activities);
       setTemplates(items);
       select(previous => items.some(t => String(t.id) === previous) ? previous : String(items[0]?.id ?? ""));
-    }).catch(e => { if (!controller.signal.aborted) report(e.message); });
+    }).catch(e => { if (!controller.signal.aborted) report(e.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [expanded, reload, hcpId]);
 
   async function run(action) {
     setBusy(true);
     report("");
-    try { await action(); } catch (e) { report(e.message); }
+    try { await action(); } catch (e) {
+      if ([403, 404, 409].includes(e.status)) setPreview(null);
+      report(e.message);
+    }
     finally { setBusy(false); }
   }
   const path = base + "/hcps/" + hcpId;
   return <section>
-    <button type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>WhatsApp</button>
-    {expanded && <fieldset disabled={busy}>
+    <button type="button" disabled={busy} aria-expanded={expanded} onClick={() => expand(!expanded)}>WhatsApp</button>
+    {expanded && <fieldset disabled={busy || loading}>
       <legend>WhatsApp message</legend>
+      {loading && <p role="status">Loading templates and activity...</p>}
+      {!loading && !error && !templates.length && <p>No active templates available.</p>}
       <label>Template<select value={selected} onChange={e => { select(e.target.value); setPreview(null); }}>
         {templates.map(t => <option key={t.id} value={t.id}>{t.name}{t.active ? "" : " (inactive)"}</option>)}
       </select></label>
@@ -55,34 +65,17 @@ export default function WhatsAppPanel({ hcpId, admin }) {
         })}>Open WhatsApp</button></>}
       {admin && <details><summary>Manage templates</summary>
         <TemplateEditor key={selected + "-" + reload} template={template} save={(body, edit) => run(async () => {
-          await write(base + "/templates" + (edit ? "/" + selected : ""), body, edit ? "PUT" : "POST");
+          const saved = await write(base + "/templates" + (edit ? "/" + selected : ""), body, edit ? "PUT" : "POST");
+          if (saved.id) select(String(saved.id));
           setPreview(null); refresh(n => n + 1);
         })} />
       </details>}
       <details><summary>Recent WhatsApp activity</summary>
         {history.length ? <ul>{history.map(item => <li key={item.id}>
-          {new Date(item.created_at).toLocaleString()} - WhatsApp link requested
+          {new Date(item.created_at).toLocaleString()} - {item.actor_name || "CRM user"} requested WhatsApp link (template {item.template_id}, version {item.template_version})
         </li>)}</ul> : <p>No link requests recorded.</p>}
       </details>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error} <button type="button" onClick={() => refresh(n => n + 1)}>Reload panel</button></p>}
     </fieldset>}
   </section>;
-}
-
-function TemplateEditor({ template, save }) {
-  const [editing, edit] = useState(false);
-  return <><label><input type="checkbox" checked={editing} disabled={!template}
-    onChange={e => edit(e.target.checked)} /> Edit selected template</label>
-    <form key={String(editing)} onSubmit={e => {
-      e.preventDefault();
-      const data = new FormData(e.currentTarget);
-      save({ name: data.get("name"), body: data.get("body"), active: data.has("active"),
-        ...(editing ? { version: template.version } : {}) }, editing);
-    }}>
-      <label>Name<input name="name" required maxLength={120} defaultValue={editing ? template.name : ""} /></label>
-      <label>Message<textarea name="body" required maxLength={1500} defaultValue={editing ? template.body : ""} /></label>
-      <small>Available fields: {"{{hcp_name}}, {{rep_name}}"}</small>
-      <label><input name="active" type="checkbox" defaultChecked={!editing || template.active} /> Active</label>
-      <button>{editing ? "Save changes" : "Create template"}</button>
-    </form></>;
 }

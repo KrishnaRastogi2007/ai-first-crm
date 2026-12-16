@@ -20,6 +20,6 @@ def render(row):
     if not re.fullmatch(r"\+[1-9][0-9]{6,14}", phone):
         raise HTTPException(422, "Update the HCP phone with its international country code")
     message = TOKEN.sub(lambda token: row[token.group(1)], row["body"])
-    fingerprint = sha256(json.dumps([row["id"], row["version"], phone, message, row["assigned_to"]],
+    fingerprint = sha256(json.dumps([row["hcp_id"], row["id"], row["version"], phone, message, row["assigned_to"]],
                                      ensure_ascii=False).encode()).hexdigest()
     return phone, message, fingerprint

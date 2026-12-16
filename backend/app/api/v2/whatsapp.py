@@ -1,37 +1,19 @@
 """Manage CRM templates and prepare authorized WhatsApp click-to-chat links."""
 from urllib.parse import urlencode
-from uuid import UUID
+
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.modules.communication.schemas import EditTemplate, OpenChat, RecordId, Template
 from sqlalchemy import text
 
 from app.api.v1.compliance import audit_change
 from app.core.dependencies import require_roles
 from app.db.database import get_db
-from app.modules.communication.templates import render, validate_body
+from app.modules.communication.templates import render
 
 router = APIRouter(prefix="/api/v2/whatsapp", tags=["WhatsApp"])
 operator = require_roles("admin", "field_representative")
 admin = require_roles("admin")
-
-
-class Template(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
-    name: str = Field(min_length=1, max_length=120, pattern=r"^[^\x00]+$")
-    body: str = Field(min_length=1, max_length=1500)
-    active: bool = True
-    check_body = field_validator("body")(validate_body)
-
-
-class EditTemplate(Template):
-    version: int = Field(gt=0)
-
-
-class OpenChat(BaseModel):
-    template_id: int = Field(gt=0, le=2147483647)
-    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
-    request_id: UUID
 
 
 @router.get("/templates")
@@ -51,7 +33,7 @@ async def create(data: Template, user=Depends(admin), db=Depends(get_db)):
 
 
 @router.put("/templates/{key}")
-async def update(key: int, data: EditTemplate, user=Depends(admin), db=Depends(get_db)):
+async def update(key: RecordId, data: EditTemplate, user=Depends(admin), db=Depends(get_db)):
     version = await db.scalar(text("""UPDATE whatsapp_templates SET name=:name,body=:body,
         active=:active,version=version+1 WHERE id=:key AND version=:version RETURNING version"""),
         {**data.model_dump(), "key":key})
@@ -63,7 +45,7 @@ async def update(key: int, data: EditTemplate, user=Depends(admin), db=Depends(g
 
 
 async def prepare(db, user, hcp_id, template_id):
-    row = (await db.execute(text("""SELECT t.id,t.body,t.version,h.name AS hcp_name,h.phone,h.assigned_to
+    row = (await db.execute(text("""SELECT h.id AS hcp_id,t.id,t.body,t.version,h.name AS hcp_name,h.phone,h.assigned_to
         FROM hcps h CROSS JOIN whatsapp_templates t WHERE h.id=:hcp AND t.id=:template
         AND t.active AND (:admin OR h.assigned_to=:actor) FOR SHARE OF h,t"""),
         {"hcp":hcp_id,"template":template_id,"admin":user.role=="admin","actor":user.id})).mappings().first()
@@ -73,10 +55,10 @@ async def prepare(db, user, hcp_id, template_id):
 
 
 @router.get("/hcps/{hcp_id}/activities")
-async def activities(hcp_id: int, user=Depends(operator), db=Depends(get_db)):
+async def activities(hcp_id: RecordId, user=Depends(operator), db=Depends(get_db)):
     items = await db.execute(text("""
-        SELECT a.id, a.event, a.created_at, a.template_id, a.template_version
-        FROM communication_activities a JOIN hcps h ON h.id=a.hcp_id
+        SELECT a.id, a.event, a.created_at, a.template_id, a.template_version, u.name AS actor_name
+        FROM communication_activities a JOIN hcps h ON h.id=a.hcp_id LEFT JOIN users u ON u.id=a.actor_id
         WHERE h.id=:hcp AND (:admin OR h.assigned_to=:actor)
         ORDER BY a.id DESC LIMIT 20
     """), {"hcp": hcp_id, "actor": user.id, "admin": user.role == "admin"})
@@ -84,13 +66,13 @@ async def activities(hcp_id: int, user=Depends(operator), db=Depends(get_db)):
 
 
 @router.get("/hcps/{hcp_id}/preview")
-async def preview(hcp_id: int, template_id: int, user=Depends(operator), db=Depends(get_db)):
+async def preview(hcp_id: RecordId, template_id: RecordId, user=Depends(operator), db=Depends(get_db)):
     (phone,message,fingerprint), _ = await prepare(db,user,hcp_id,template_id)
     return {"phone":phone,"message":message,"fingerprint":fingerprint}
 
 
 @router.post("/hcps/{hcp_id}/open")
-async def open_chat(hcp_id: int,data: OpenChat,user=Depends(operator),db=Depends(get_db)):
+async def open_chat(hcp_id: RecordId,data: OpenChat,user=Depends(operator),db=Depends(get_db)):
     (phone,message,fingerprint), version = await prepare(db,user,hcp_id,data.template_id)
     if fingerprint != data.fingerprint:
         raise HTTPException(409,"Recipient or template changed. Preview again.")

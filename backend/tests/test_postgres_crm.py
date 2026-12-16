@@ -297,6 +297,22 @@ async def test_crm_write_and_audit(monkeypatch):
             assert first_link.status_code == 200, first_link.text
             assert first_link.json() == retry_link.json()
             assert first_link.json()["url"].startswith("https://wa.me/")
+            activity = (await client.get(wa_record + "/activities", headers=forged_tool_headers)).json()
+            assert len(activity) == 1 and activity[0]["actor_name"] == rep.name
+            assert (await client.get(wa + "/hcps/999999999999/activities")).status_code == 422
+            template_data = {"name": "Review test", "body": "Hello {{hcp_name}}"}
+            assert (await client.post(wa + "/templates", json=template_data, headers=forged_tool_headers)).status_code == 403
+            assert (await client.post(wa + "/templates", json={**template_data, "body": "{{invalid}}"})).status_code == 422
+            new_template = (await client.post(wa + "/templates", json=template_data)).json()["id"]
+            new_preview = (await client.get(wa_record + "/preview", params={"template_id": new_template})).json()
+            updated = {**template_data, "version": 1, "body": "Welcome {{hcp_name}}"}
+            template_url = wa + f"/templates/{new_template}"
+            assert (await client.put(template_url, json=updated)).status_code == 200
+            assert (await client.put(template_url, json=updated)).status_code == 409
+            stale = {**intent, "template_id": new_template, "fingerprint": new_preview["fingerprint"]}
+            assert (await client.post(wa_record + "/open", json=stale)).status_code == 409
+            assert (await client.put(template_url, json={**updated, "version": 2, "active": False})).status_code == 200
+            assert (await client.get(wa_record + "/preview", params={"template_id": new_template})).status_code == 404
             assert assigned.json()["assigned_to_name"] == rep.name
             assert (await client.get(f"hcps/{hid}")).json()["assigned_to_name"] == rep.name
             assert any(row["id"] == hid and row["assigned_to_name"] == rep.name
