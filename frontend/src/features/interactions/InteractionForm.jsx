@@ -126,6 +126,8 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
     [error, fail] = useState(""),
     [busy, loading] = useState(false);
   const key = useRef(crypto.randomUUID());
+  const [voiceSelected, setVoiceSelected] = useState(false);
+  const showVoice = voiceOnly || voiceSelected;
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchStatus, setSearchStatus] = useState("");
@@ -213,9 +215,15 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
     });
   }
   return (
-    <div className={voiceOnly ? "interaction-layout voice-only" : "interaction-layout"}>
+    <div className={showVoice ? "interaction-layout voice-only" : "interaction-layout"}>
       <section>
-        {voiceOnly && !hcp && <p>Select an HCP to open voice recording and confirm consent.</p>}
+        {!voiceOnly && <div className="heading-actions" role="group" aria-label="Interaction entry method">
+          <button type="button" aria-pressed={!showVoice} className={!showVoice ? "primary" : undefined}
+            disabled={busy || voiceBusy} onClick={() => setVoiceSelected(false)}>Manual entry</button>
+          <button type="button" aria-pressed={showVoice} className={showVoice ? "primary" : undefined}
+            disabled={busy || voiceBusy} onClick={() => setVoiceSelected(true)}>Voice log</button>
+        </div>}
+        {showVoice && !hcp && <p>Select an HCP to open voice recording and confirm consent.</p>}
         <label>
           Find HCP
           <input
@@ -243,7 +251,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
             HCP ID {hcp.id} · Assigned to {hcp.assigned_to_name || (hcp.assigned_to ? "User ID " + hcp.assigned_to : "nobody")}
           </p>
         )}
-        {voiceOnly && hcp && (
+        {showVoice && hcp && (
           <AudioPanel
             key={hcp.id}
             hcpId={hcp.id}
@@ -255,7 +263,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
             }}
           />
         )}
-        {!voiceOnly && <form onSubmit={save}>
+        {!showVoice && <form onSubmit={save}>
           <fieldset disabled={busy || voiceBusy}>
             <legend>Manual interaction details</legend>
             <label>
@@ -398,7 +406,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
         </form>}
         {error && <p role="alert">{error}</p>}
       </section>
-      {!voiceOnly && <section>
+      {!showVoice && <section>
         <ChatPanel
           key={hcp?.id || 0}
           context={hcp ? { id: hcp.id, name: hcp.name } : null}
