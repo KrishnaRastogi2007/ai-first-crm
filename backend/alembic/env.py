@@ -15,6 +15,7 @@ from app.modules.auth.models import Users,UserSession
 from app.modules.interaction.models import Interaction, VoiceDraft
 from app.modules.followup.models import FollowUp
 from app.modules.hcp.models import HCP
+from app.modules.communication import models as communication_models
 
 config = context.config
 
@@ -36,7 +37,7 @@ def include_object(obj, name, type_, reflected, compare_to):
     if reflected and compare_to is None:
         if type_ == "table" and name in {
             "reset_mail_jobs", "interaction_audio", "password_resets", "chat_turns",
-            "request_limits", "audit_events", "mail_delivery", "mail_heartbeat", "products", "whatsapp_templates", "communication_activities", "interaction_reviews",
+            "request_limits", "audit_events", "mail_delivery", "mail_heartbeat", "products", "interaction_reviews",
         }:
             return False
         if type_ == "column" and (obj.table.name, name) in {

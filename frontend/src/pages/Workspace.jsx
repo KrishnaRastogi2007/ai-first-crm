@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { api, write } from "../app/api";
 import AudioPanel from "../features/interactions/AudioPanel";
-import WhatsAppPanel from "../features/communication/WhatsAppPanel";
+import WhatsAppPanel, { WhatsAppIcon } from "../features/communication/WhatsAppPanel";
 import ProductPicker from "../features/interactions/ProductPicker";
 import InteractionForm from "../features/interactions/InteractionForm";
 import ReviewPanel from "../features/compliance/ReviewPanel";
@@ -510,6 +510,13 @@ export default function Workspace({ page, title, user }) {
                     </td>
                   ))}
                   <td className="workspace-row-actions">
+                    {page === "hcps" && (admin || user.role === "field_representative") && (
+                      <button type="button" className="whatsapp-row-action" disabled={busy}
+                        aria-label={"WhatsApp " + r.name} title="WhatsApp"
+                        onClick={() => { fail(""); select(r); edit("whatsapp"); }}>
+                        <WhatsAppIcon />
+                      </button>
+                    )}
                     <button
                       aria-label={"Details for record " + r.id}
                       disabled={busy}
@@ -581,10 +588,10 @@ export default function Workspace({ page, title, user }) {
       </div>
       {error && !mode && <p role="alert">{error}</p>}
       {mode && (
-        <dialog open aria-label="Record details">
+        <dialog open aria-label={mode === "whatsapp" ? "WhatsApp message" : "Record details"}>
           <div className="toolbar">
             <h2>
-              {mode === "voice"
+              {mode === "whatsapp" ? "WhatsApp" : mode === "voice"
                 ? "Voice log · " + record.subject
                 : mode === "view"
                   ? "Record details"
@@ -597,7 +604,9 @@ export default function Workspace({ page, title, user }) {
             </button>
           </div>
           {error && <p role="alert">{error}</p>}
-          {mode === "voice" ? (
+          {mode === "whatsapp" ? (
+            <WhatsAppPanel key={record.id} hcpId={record.id} hcpName={record.name} admin={admin} />
+          ) : mode === "voice" ? (
             <AudioPanel
               record={record}
               user={user}
@@ -671,8 +680,6 @@ export default function Workspace({ page, title, user }) {
               )}
               <div className="actions">
                 {editable && <button onClick={() => edit("edit")}>Edit</button>}
-                {page === "hcps" && (admin || user.role === "field_representative") &&
-                  <WhatsAppPanel key={record.id} hcpId={record.id} admin={admin} />}
                 {manager && page === "hcps" && (
                   <button onClick={() => edit("assign")}>Assign HCP</button>
                 )}

@@ -4,7 +4,9 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException
 from app.modules.communication.schemas import EditTemplate, OpenChat, RecordId, Template
-from sqlalchemy import text
+from sqlalchemy import select, text
+
+from app.modules.communication.models import WhatsAppTemplate
 
 from app.api.v1.compliance import audit_change
 from app.core.dependencies import require_roles
@@ -18,9 +20,10 @@ admin = require_roles("admin")
 
 @router.get("/templates")
 async def templates(user=Depends(operator), db=Depends(get_db)):
-    rows = await db.execute(text("SELECT * FROM whatsapp_templates WHERE active OR :admin ORDER BY name,id"),
-                            {"admin": user.role == "admin"})
-    return rows.mappings().all()
+    query = select(WhatsAppTemplate).order_by(WhatsAppTemplate.name, WhatsAppTemplate.id)
+    if user.role != "admin":
+        query = query.where(WhatsAppTemplate.active.is_(True))
+    return (await db.scalars(query)).all()
 
 
 @router.post("/templates", status_code=201)
