@@ -24,7 +24,7 @@ async function send(path, init, token) {
   if (typeof init.body === "string")
     headers.set("Content-Type", "application/json");
 
-  const r = await fetch(API_BASE_URL + "/api/v1/" + path, {
+  const r = await fetch(API_BASE_URL + (path.startsWith("v2/") ? "/api/" : "/api/v1/") + path, {
     ...init,
     headers,
     redirect: "error",

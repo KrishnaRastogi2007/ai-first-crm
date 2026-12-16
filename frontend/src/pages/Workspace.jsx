@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api, write } from "../app/api";
 import AudioPanel from "../features/interactions/AudioPanel";
+import WhatsAppPanel from "../features/communication/WhatsAppPanel";
 import ProductPicker from "../features/interactions/ProductPicker";
 import InteractionForm from "../features/interactions/InteractionForm";
 import ReviewPanel from "../features/compliance/ReviewPanel";
@@ -670,6 +671,8 @@ export default function Workspace({ page, title, user }) {
               )}
               <div className="actions">
                 {editable && <button onClick={() => edit("edit")}>Edit</button>}
+                {page === "hcps" && (admin || user.role === "field_representative") &&
+                  <WhatsAppPanel key={record.id} hcpId={record.id} admin={admin} />}
                 {manager && page === "hcps" && (
                   <button onClick={() => edit("assign")}>Assign HCP</button>
                 )}

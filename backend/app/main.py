@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.middleware.request_id import RequestIDMiddleware
 from app.api.middleware.request_size import RequestSizeMiddleware
 from app.api.middleware.request_timing import RESPONSE_TIME_HEADER, RequestTimingMiddleware
+from app.api.v2.whatsapp import router as whatsapp_router
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
@@ -56,6 +57,7 @@ register_exception_handlers(app)
 
 app.include_router(api_router, prefix="/api/v1")
 app.include_router(health_router)
+app.include_router(whatsapp_router)
 
 
 @app.get("/")

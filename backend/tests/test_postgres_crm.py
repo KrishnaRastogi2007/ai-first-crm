@@ -282,8 +282,21 @@ async def test_crm_write_and_audit(monkeypatch):
             assert edited.json()["phone"] == "+911234567890"
             page = (await client.get("hcps", params={"limit": 1})).json()
             assert page["page"] == 1 and page["limit"] == 1 and len(page["items"]) == 1
+            wa = "http://test/api/v2/whatsapp"
+            template = (await client.get(wa + "/templates")).json()[0]
+            wa_record = wa + f"/hcps/{hid}"
+            params = {"template_id": template["id"]}
+            assert (await client.get(wa_record + "/preview", params=params, headers=forged_tool_headers)).status_code == 404
             assigned = await client.patch(f"hcps/{hid}/assignment", json={"assigned_to": rep.id})
             assert assigned.status_code == 200
+            draft = await client.get(wa_record + "/preview", params=params, headers=forged_tool_headers)
+            assert draft.status_code == 200, draft.text
+            intent = {**params, "fingerprint": draft.json()["fingerprint"], "request_id": str(uuid4())}
+            first_link = await client.post(wa_record + "/open", json=intent, headers=forged_tool_headers)
+            retry_link = await client.post(wa_record + "/open", json=intent, headers=forged_tool_headers)
+            assert first_link.status_code == 200, first_link.text
+            assert first_link.json() == retry_link.json()
+            assert first_link.json()["url"].startswith("https://wa.me/")
             assert assigned.json()["assigned_to_name"] == rep.name
             assert (await client.get(f"hcps/{hid}")).json()["assigned_to_name"] == rep.name
             assert any(row["id"] == hid and row["assigned_to_name"] == rep.name
