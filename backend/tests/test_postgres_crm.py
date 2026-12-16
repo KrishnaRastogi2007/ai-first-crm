@@ -338,7 +338,9 @@ async def test_crm_write_and_audit(monkeypatch):
             from app.modules.communication import drafting, service as whatsapp_service
 
             draft_path = wa_record + "/draft"
-            assert (await client.post(draft_path)).status_code == 404
+            with monkeypatch.context() as draft_disabled:
+                draft_disabled.setattr(whatsapp_service.settings, "WHATSAPP_AI_ENABLED", False)
+                assert (await client.post(draft_path)).status_code == 404
             with monkeypatch.context() as draft_checks:
                 draft_checks.setattr(whatsapp_service.settings, "WHATSAPP_AI_ENABLED", True)
                 generator = AsyncMock(return_value="Thanks for discussing the product.")
@@ -535,6 +537,7 @@ async def test_crm_write_and_audit(monkeypatch):
             assert parse_qs(urlparse(link["url"]).query)["text"] == [prepared["message"]]
             confirm = wa_record + f"/activities/{link['activity_id']}/confirm"
             decision = {"sent": True, "create_followup": True}
+            assert (await client.post(confirm, json=decision, headers=compliance_headers)).status_code == 403
             assert (await client.post(confirm, json=decision, headers=forged_tool_headers)).status_code == 404
             for response in await asyncio.gather(*(client.post(confirm, json=decision, headers=manager_headers) for _ in range(2))):
                 assert response.json() == {"event": "sent_with_followup"}

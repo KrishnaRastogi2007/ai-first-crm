@@ -127,21 +127,33 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
     [busy, loading] = useState(false);
   const key = useRef(crypto.randomUUID());
   const [voiceBusy, setVoiceBusy] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchStatus, setSearchStatus] = useState("");
+  const isRep = user?.role === "field_representative";
   useEffect(() => {
-    if (hcp || !query.trim()) return;
-    let active = true;
-    const timer = setTimeout(
-      () =>
-        api("hcps?limit=15&keyword=" + encodeURIComponent(query.trim()))
-          .then((r) => active && list(r.items))
-          .catch((e) => active && fail(e.message)),
-      250,
-    );
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, hcp]);
+    if (!searchOpen || hcp) return;
+    const controller = new AbortController();
+    const term = query.trim();
+    const id = term.match(/^#?([0-9]+)$/)?.[1];
+    setSearchStatus("Searching HCPs...");
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ limit: "15" });
+        if (term) params.set("keyword", term);
+        const data = await api(id ? "hcps/" + id : "hcps?" + params, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const items = id ? [data] : data.items;
+        list(items);
+        setSearchStatus(items.length ? "" : isRep ? "No matching HCP assigned to you." : "No matching HCP.");
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          list([]);
+          setSearchStatus(e.status === 404 ? "No matching HCP available." : e.message);
+        }
+      }
+    }, 200);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [query, hcp, searchOpen, isRep]);
   async function run(fn) {
     loading(true);
     onBusyChange?.(true);
@@ -208,7 +220,9 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
           Find HCP
           <input
             value={hcp?.name ?? query}
-            placeholder="Search by name or organization"
+            placeholder="Search by HCP ID, name or organization"
+            maxLength={100}
+            onFocus={() => setSearchOpen(true)}
             disabled={voiceBusy || busy}
             onChange={(e) => {
               search(e.target.value);
@@ -217,15 +231,16 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
             }}
           />
         </label>
+        {!hcp && searchOpen && searchStatus && <p role="status">{searchStatus}</p>}
         {!hcp &&
           matches.map((h) => (
-            <button key={h.id} onClick={() => select(h)}>
-              {h.name} · {h.organization || h.specializations?.map(({ name }) => name).join(", ") || h.specialty || "Not specified"} · #{h.id}
+            <button type="button" key={h.id} onClick={() => select(h)}>
+              {h.name} · {h.organization || h.specializations?.map(({ name }) => name).join(", ") || h.specialty || "Not specified"} · HCP ID {h.id}
             </button>
           ))}
         {hcp && (
           <p>
-            HCP ID {hcp.id}
+            HCP ID {hcp.id} · Assigned to {hcp.assigned_to_name || (hcp.assigned_to ? "User ID " + hcp.assigned_to : "nobody")}
           </p>
         )}
         {voiceOnly && hcp && (
