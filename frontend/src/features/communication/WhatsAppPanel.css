@@ -107,3 +107,17 @@ dialog.whatsapp-confirmation[open] { width: min(28rem, 92vw); padding: 1.4rem; b
   dialog.whatsapp-dialog[open] { padding-inline: .75rem; }
   .whatsapp-fields { grid-template-columns: 1fr; }
 }
+.whatsapp-preview h3 { margin: 0 0 .3rem; font-size: 1.1rem; color: #12382a; }
+.whatsapp-preview .whatsapp-preview-recipient { margin: 0; color: #314e41; font-size: .92rem; }
+.whatsapp-message-body {
+  margin-block: .75rem;
+  padding: .85rem;
+  border: 1px solid #bfd7c9;
+  border-radius: .5rem;
+  background: white;
+  color: #182c24;
+  font-size: 1rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -102,7 +102,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
         </label>
       </div>
       <div className="whatsapp-actions">
-        <button type="button" disabled={!template?.active} onClick={() => run(async () => {
+        <button type="button" className="whatsapp-primary" disabled={!template?.active} onClick={() => run(async () => {
           setDraft(null);
           setPreview(null);
           const result = await api(path + "/preview?" + new URLSearchParams({ template_id: selected, ...selection }));
@@ -131,11 +131,15 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
             });
           })}>Open WhatsApp</button>
       </div>}
-      {preview && <div className="whatsapp-preview"><strong>To {preview.phone}</strong><p>{preview.message}</p>
+      {preview && <section className="whatsapp-preview" aria-label="Message preview">
+        <h3>Message preview</h3>
+        <p className="whatsapp-preview-recipient">To <strong>{hcpName}</strong> · {preview.phone}</p>
+        <div className="whatsapp-message-body">{preview.message}</div>
         <button type="button" onClick={() => run(async () => {
           await openWhatsApp("/open", { template_id: Number(selected),
             fingerprint: preview.fingerprint, request_id: preview.request_id });
-        })} className="whatsapp-primary">Open WhatsApp</button></div>}
+        })} className="whatsapp-primary">Open WhatsApp</button>
+      </section>}
     </fieldset>
     {error && <div className="whatsapp-feedback whatsapp-error" role="alert">
       {error} <button type="button" onClick={() => refresh(n => n + 1)}>Reload panel</button>
