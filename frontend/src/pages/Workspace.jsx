@@ -510,7 +510,7 @@ export default function Workspace({ page, title, user }) {
                     </td>
                   ))}
                   <td className="workspace-row-actions">
-                    {page === "hcps" && (admin || user.role === "field_representative") && (
+                    {page === "hcps" && (manager || user.role === "field_representative") && (
                       <button type="button" className="whatsapp-row-action" disabled={busy}
                         aria-label={"WhatsApp " + r.name} title="WhatsApp"
                         onClick={() => { fail(""); select(r); edit("whatsapp"); }}>

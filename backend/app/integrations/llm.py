@@ -18,14 +18,19 @@ class LLMProviderError(RuntimeError):
 class GroqLLMClient:
     """Async client for generating text with Groq."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, model: str = "", max_retries: int | None = None) -> None:
+        self._model = model
+        self._max_retries = max_retries
         self._client: ChatGroq | None = None
 
     def _get_client(self) -> ChatGroq:
         """Create the provider client only when it is first needed."""
 
         if self._client is None:
-            self._client = chat_model()
+            self._client = (
+                chat_model(model=self._model, max_retries=self._max_retries)
+                if self._model or self._max_retries is not None else chat_model()
+            )
         return self._client
 
     def get_chat_model(self) -> ChatGroq:

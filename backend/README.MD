@@ -48,3 +48,26 @@ Run `python -m pytest` for unit tests. With Docker and PowerShell 7 available, r
 
 
 [![Architecture diagram of krishnarastogi2007/ai-first-crm](https://gitdiagram.com/krishnarastogi2007/ai-first-crm/diagram.png)](https://gitdiagram.com/krishnarastogi2007/ai-first-crm?utm_source=readme&utm_medium=picture)
+
+## HCP phone numbers and WhatsApp access
+
+Set `HCP_DEFAULT_COUNTRY_CODE` for local HCP numbers in each deployment. The
+default is `+91`. Store international numbers with their full country code.
+Admins and sales managers can start chats with any HCP. Field representatives
+can start chats with their assigned HCPs. Admins manage WhatsApp templates.
+
+## WhatsApp AI drafts for a client deployment
+
+Set a server-side `GROQ_API_KEY` and `GROQ_MODEL` for the client environment. Apply
+`python -m alembic upgrade head` before setting `WHATSAPP_AI_ENABLED=true`. Route
+`/api/v2/whatsapp` to the API. Set `WHATSAPP_AI_MODEL` and `WHATSAPP_AI_LANGUAGE`
+if the client needs a different model or draft-body language. The template flow
+is available with AI drafting disabled.
+
+The endpoint sends bounded summary text, outcomes and product names from the latest
+accessible interaction to Groq. The operator reviews the draft before requesting a
+link. Activity logging retains metadata and a fingerprint without draft text.
+
+Draft caps apply across replicas sharing PostgreSQL. Start with one summary worker
+and use `SUMMARY_WORKER_MIN_INTERVAL_SECONDS` to pace background calls. Draft calls
+have a configurable deadline and no automatic provider retries.

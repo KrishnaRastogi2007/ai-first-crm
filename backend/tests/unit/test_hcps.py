@@ -10,10 +10,12 @@ from app.modules.hcp.service import HCPService
 
 def test_hcp_contact_validation():
     assert HCPPatch(phone="98765-43210").phone == "+919876543210"
+    assert HCPPatch(phone="0 98765-43210").phone == "+919876543210"
+    assert HCPPatch(phone="0044 (20) 7946-0958").phone == "+442079460958"
     assert HCPPatch(phone="+44 20 7946 0958").phone == "+442079460958"
     with pytest.raises(ValidationError, match="Check the Gmail username"):
         HCPPatch(email="gmail.comraju@gmail.com")
-    with pytest.raises(ValidationError, match="10-digit"):
+    with pytest.raises(ValidationError, match="valid local phone number"):
         HCPPatch(phone="call 9876543210")
 
 

@@ -5,6 +5,8 @@ import json
 
 from fastapi import HTTPException
 
+from app.modules.hcp.schemas import normalize_hcp_phone
+
 TOKEN = re.compile(r"{{\s*(hcp_name|rep_name)\s*}}")
 
 
@@ -15,10 +17,15 @@ def validate_body(body: str):
     return body
 
 
+def normalize_phone(value: str | None) -> str:
+    try:
+        return normalize_hcp_phone(value or "")
+    except ValueError:
+        raise HTTPException(422, "Update the HCP phone with a valid number") from None
+
+
 def render(row):
-    phone = re.sub(r"[ ()-]", "", row["phone"] or "")
-    if not re.fullmatch(r"\+[1-9][0-9]{6,14}", phone):
-        raise HTTPException(422, "Update the HCP phone with its international country code")
+    phone = normalize_phone(row["phone"])
     message = TOKEN.sub(lambda token: row[token.group(1)], row["body"])
     fingerprint = sha256(json.dumps([row["hcp_id"], row["id"], row["version"], phone, message, row["assigned_to"]],
                                      ensure_ascii=False).encode()).hexdigest()

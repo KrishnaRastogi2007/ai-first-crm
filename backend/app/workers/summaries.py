@@ -4,6 +4,7 @@ import logging
 
 from sqlalchemy import text
 
+from app.core.config import settings
 from app.db.database import SessionLocal
 from app.integrations.groq import api_key
 from app.modules.interaction.summary import summary_text
@@ -44,6 +45,7 @@ async def run():
     while True:
         try:
             if await summarize_next_meeting():
+                await asyncio.sleep(settings.SUMMARY_WORKER_MIN_INTERVAL_SECONDS)
                 continue
         except Exception as error:
             logging.error("Meeting summary deferred (%s)", type(error).__name__)

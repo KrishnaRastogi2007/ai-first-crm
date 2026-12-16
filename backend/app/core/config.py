@@ -28,6 +28,15 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = Field(min_length=1)
 
+    HCP_DEFAULT_COUNTRY_CODE: str = Field(default="+91", pattern=r"^\+[1-9][0-9]{0,2}$")
+    WHATSAPP_AI_ENABLED: bool = False
+    WHATSAPP_AI_MODEL: str = ""
+    WHATSAPP_AI_LANGUAGE: str = Field(default="English", min_length=1, max_length=50)
+    WHATSAPP_AI_TIMEOUT_SECONDS: float = Field(default=5, gt=0, le=30)
+    WHATSAPP_AI_USER_RPM: int = Field(default=3, ge=1)
+    WHATSAPP_AI_GLOBAL_RPM: int = Field(default=6, ge=1)
+    SUMMARY_WORKER_MIN_INTERVAL_SECONDS: float = Field(default=15, gt=0)
+
     GROQ_API_KEY: str | None = None
     GROQ_MODEL: str = ""
     GROQ_TIMEOUT_SECONDS: int = Field(default=30, gt=0)

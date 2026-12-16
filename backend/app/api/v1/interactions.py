@@ -1,6 +1,6 @@
 from app.api.middleware.rate_limit import shared_limit
 from app.modules.interaction.sentiment import Feedback, Result, suggest_sentiment
-from app.api.v1.compliance import ReviewStatus
+from app.modules.compliance.schemas import ReviewStatus
 from fastapi import Request, APIRouter, Depends, Header, HTTPException,Query
 from app.core.authorization import Permission, field_rep_id
 from app.core.dependencies import get_interaction_service, require_permission

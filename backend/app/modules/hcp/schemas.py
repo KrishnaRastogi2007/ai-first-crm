@@ -5,6 +5,9 @@ from unicodedata import category
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, EmailStr, Field
 
 
+from app.core.config import settings
+
+
 def require_gmail_address(value: str) -> str:
     username, domain = value.lower().rsplit("@", 1)
     if domain != "gmail.com":
@@ -15,13 +18,20 @@ def require_gmail_address(value: str) -> str:
 
 
 def normalize_hcp_phone(value: str) -> str:
+    error = "Enter a valid local phone number or an international number with its country code"
     if not isinstance(value, str) or len(value) > 32:
-        raise ValueError("Enter a 10-digit Indian number or an international number with + and country code")
-    phone = re.sub(r"[ ()-]", "", value.strip())
-    if re.fullmatch(r"[0-9]{10}", phone):
-        phone = "+91" + phone
+        raise ValueError(error)
+    phone = re.sub(r"[\s()-]", "", value)
+    if phone.startswith("00"):
+        phone = "+" + phone[2:]
+    elif re.fullmatch(r"[0-9]+", phone):
+        national = phone.removeprefix("0")
+        code = settings.HCP_DEFAULT_COUNTRY_CODE
+        if not re.fullmatch(r"[1-9][0-9]{5,13}", national) or (code == "+91" and len(national) != 10):
+            raise ValueError(error)
+        phone = code + national
     if not re.fullmatch(r"\+[1-9][0-9]{6,14}", phone):
-        raise ValueError("Enter a 10-digit Indian number or an international number with + and country code")
+        raise ValueError(error)
     return phone
 
 

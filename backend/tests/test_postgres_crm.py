@@ -124,6 +124,8 @@ async def test_crm_write_and_audit(monkeypatch):
                 allowed = member.role == "compliance_officer"
                 assert (await client.get("audit", headers=headers)).status_code == (200 if allowed else 403)
                 assert (await client.get("mail/deliveries", headers=headers)).status_code == (200 if allowed else 403)
+                if member.role == "sales_manager":
+                    manager_headers = headers
                 if allowed:
                     compliance_headers = headers
                     directory = (await client.get("users", headers=headers)).json()["items"]
@@ -147,7 +149,7 @@ async def test_crm_write_and_audit(monkeypatch):
                                              json={"name": "Forbidden", "photo": photo})).status_code == 403
                     invalid = await client.put(f"products/{product_id}", json={"name": "Invalid", "version": 2, "photo": "not-image"})
                     assert invalid.status_code == 422
-                    edited = await client.put(f"products/{product_id}", json={"name": "Revised catalog item", "version": 2, "photo": photo})
+                    edited = await client.put(f"products/{product_id}", json={"name": "Revised catalog item", "version": 2, "photo": photo, "brochure_url": "https://catalog.example.org/product.pdf"})
                     assert edited.status_code == 200, edited.text
                     catalog = await client.get("products?q=revised&status=pending_review", headers=headers)
                     assert [(item["id"], item["has_photo"]) for item in catalog.json()["items"]] == [(product_id, True)]
@@ -287,6 +289,11 @@ async def test_crm_write_and_audit(monkeypatch):
             wa_record = wa + f"/hcps/{hid}"
             params = {"template_id": template["id"]}
             assert (await client.get(wa_record + "/preview", params=params, headers=forged_tool_headers)).status_code == 404
+            manager_preview = await client.get(wa_record + "/preview", params=params, headers=manager_headers)
+            assert manager_preview.status_code == 200
+            assert (await client.get(wa_record + "/preview", params=params, headers=compliance_headers)).status_code == 403
+            assert (await client.post(wa + "/templates", json={"name": "Test", "body": "Hello"},
+                                      headers=manager_headers)).status_code == 403
             assigned = await client.patch(f"hcps/{hid}/assignment", json={"assigned_to": rep.id})
             assert assigned.status_code == 200
             draft = await client.get(wa_record + "/preview", params=params, headers=forged_tool_headers)
@@ -328,6 +335,43 @@ async def test_crm_write_and_audit(monkeypatch):
             replay = await client.post("interactions", json={**data, "product_ids": [product_id]}, headers=key)
             assert replay.json()["id"] == created.json()["id"]
             iid = created.json()["id"]
+            from app.modules.communication import drafting, service as whatsapp_service
+
+            draft_path = wa_record + "/draft"
+            assert (await client.post(draft_path)).status_code == 404
+            with monkeypatch.context() as draft_checks:
+                draft_checks.setattr(whatsapp_service.settings, "WHATSAPP_AI_ENABLED", True)
+                generator = AsyncMock(return_value="Thanks for discussing the product.")
+                draft_checks.setattr(drafting.client, "generate_text", generator)
+                blocked = await client.post(draft_path, headers=compliance_headers)
+                assert blocked.status_code == 403
+                no_context = await client.post(draft_path, headers=forged_tool_headers)
+                assert no_context.status_code == 422
+                generator.assert_not_awaited()
+                draft_response = await client.post(draft_path)
+                assert draft_response.status_code == 200, draft_response.text
+                prompt = generator.await_args.args[0]
+                assert "Revised catalog item" in prompt
+                assert "987654" not in prompt
+                draft = draft_response.json()
+                draft_payload = {
+                    "recipient_token": draft["recipient_token"],
+                    "message": "Edited follow-up message",
+                    "request_id": str(uuid4()),
+                }
+                assert (await client.post(draft_path + "/open", json={**draft_payload,
+                    "recipient_token": "a" * 64})).status_code == 409
+                opened = await client.post(draft_path + "/open", json=draft_payload)
+                assert opened.status_code == 200, opened.text
+                assert "Edited+follow-up+message" in opened.json()["url"]
+                assert (await client.post(draft_path + "/open", json=draft_payload)).json() == opened.json()
+                assert (await client.post(draft_path + "/open", json={**draft_payload,
+                    "message": "Different"})).status_code == 409
+                activity = (await client.get(wa_record + "/activities")).json()
+                assert activity[0]["template_id"] is None and activity[0]["template_version"] is None
+                generator.side_effect = TimeoutError()
+                assert (await client.post(draft_path)).status_code == 503
+                assert (await client.get(wa_record + "/preview", params=params)).status_code == 200
             history = (await client.get("audit?action=INSERT")).json()
             assert any(event["resource"] == "interactions" and event["record_id"] == iid
                        and event["changes"]["discussed_products"]["new"] == created.json()["discussed_products"]
@@ -478,6 +522,32 @@ async def test_crm_write_and_audit(monkeypatch):
                        and event["resource"] == "followups" for event in events.json())
             assert any(event["actor_id"] == admin.id and event["resource"] == "interactions"
                        and event["record_id"] == iid for event in events.json())
+            brochure = next(row for row in (await client.get(wa + "/brochures")).json() if row["id"] == product_id)
+            selection = {"product_id": product_id, "product_version": brochure["version"]}
+            prepared = (await client.get(wa_record + "/preview", params={**params, **selection}, headers=manager_headers)).json()
+            assert prepared["message"].endswith(brochure["brochure_url"])
+            share = {**intent, **selection, "fingerprint": prepared["fingerprint"], "request_id": str(uuid4())}
+            assert (await client.post(wa_record + "/open", json={**share, "product_version": 1}, headers=manager_headers)).status_code == 409
+            response = await client.post(wa_record + "/open", json=share, headers=manager_headers)
+            assert response.status_code == 200, response.text
+            link = response.json()
+            from urllib.parse import parse_qs, urlparse
+            assert parse_qs(urlparse(link["url"]).query)["text"] == [prepared["message"]]
+            confirm = wa_record + f"/activities/{link['activity_id']}/confirm"
+            decision = {"sent": True, "create_followup": True}
+            assert (await client.post(confirm, json=decision, headers=forged_tool_headers)).status_code == 404
+            for response in await asyncio.gather(*(client.post(confirm, json=decision, headers=manager_headers) for _ in range(2))):
+                assert response.json() == {"event": "sent_with_followup"}
+            assert (await client.post(confirm, json={"sent": False}, headers=manager_headers)).status_code == 409
+            timeline = (await client.get("interactions", params={"hcp_id": hid, "subject": "WhatsApp Message Sent"})).json()
+            assert timeline["total"] == 1
+            message = timeline["items"][0]
+            tasks = (await client.get("followups", params={"limit": 50})).json()["items"]
+            reminders = [task for task in tasks if task["interaction_id"] == message["id"]]
+            assert len(reminders) == 1 and reminders[0]["assigned_to"] == manager.id
+            assert datetime.fromisoformat(reminders[0]["due_date"]) - datetime.fromisoformat(message["interaction_date"]) == timedelta(days=3)
+            cancel = wa_record + f"/activities/{first_link.json()['activity_id']}/confirm"
+            assert (await client.post(cancel, json={"sent": False}, headers=forged_tool_headers)).json() == {"event": "abandoned"}
             session_list = (await client.get("users/me/sessions")).json()
             profile = await client.patch("users/me", json={"phone": "+919876543210"})
             assert profile.status_code == 200

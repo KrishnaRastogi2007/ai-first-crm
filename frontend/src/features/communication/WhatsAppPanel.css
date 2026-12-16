@@ -15,5 +15,10 @@
 .whatsapp-panel details { border-top: 1px solid #cbdad3; padding-top: .75rem; }
 .whatsapp-panel summary { cursor: pointer; font-weight: 600; }
 .whatsapp-preview { padding: .85rem; background: #ecf8f0; color: #17392b; border-radius: .5rem; }
+.whatsapp-preview label, .whatsapp-preview textarea { display: block; width: 100%; }
+.whatsapp-preview textarea { margin-block: .55rem; resize: vertical; }
 .whatsapp-preview p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .whatsapp-panel li { margin-block: .4rem; }
+.whatsapp-confirmation { max-width: min(28rem, 92vw); padding: 1.4rem; border: 1px solid #a8d7c0; border-radius: .7rem; }
+.whatsapp-confirmation::backdrop { background: rgb(0 0 0 / .45); }
+.whatsapp-confirmation div { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }

@@ -25,7 +25,7 @@ class CommunicationActivity(Base):
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     hcp_id: Mapped[int | None] = mapped_column(ForeignKey("hcps.id", ondelete="SET NULL"))
     template_id: Mapped[int | None] = mapped_column(ForeignKey("whatsapp_templates.id"))
-    template_version: Mapped[int]
+    template_version: Mapped[int | None]
     event: Mapped[str] = mapped_column(Text, server_default=text("'click_to_chat_requested'"))
     request_id: Mapped[UUID] = mapped_column(Uuid, unique=True)
     fingerprint: Mapped[str] = mapped_column(Text)

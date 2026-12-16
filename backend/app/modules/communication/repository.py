@@ -1,0 +1,134 @@
+"""Database queries for communication."""
+
+from datetime import datetime, timedelta, timezone
+
+from app.modules.followup.models import FollowUp
+from app.modules.communication.models import CommunicationActivity
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.audit.repository import audit_change
+from app.modules.communication.models import WhatsAppTemplate
+from app.modules.hcp.models import HCP
+from app.modules.interaction.models import Interaction
+
+
+class WhatsAppRepository:
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def brochures(self):
+        rows = await self.db.execute(text("""SELECT id,name,version,brochure_url FROM products
+            WHERE status='approved' AND brochure_url LIKE 'https://%' ORDER BY name,id"""))
+        return rows.mappings().all()
+
+    async def brochure(self, product_id):
+        rows = await self.db.execute(text("""SELECT id,name,version,brochure_url FROM products
+            WHERE id=:id AND status='approved' AND brochure_url LIKE 'https://%' FOR SHARE"""),
+            {"id": product_id})
+        return rows.mappings().first()
+
+    async def lock_activity(self, hcp_id, actor_id, activity_id):
+        return await self.db.scalar(select(CommunicationActivity).where(
+            CommunicationActivity.id == activity_id, CommunicationActivity.actor_id == actor_id,
+            CommunicationActivity.hcp_id == hcp_id).with_for_update())
+
+    async def record_sent(self, hcp_id, actor_id, activity_id, create_followup):
+        now = datetime.now(timezone.utc)
+        interaction = Interaction(hcp_id=hcp_id, user_id=actor_id, interaction_type="other", request_key=f"whatsapp:{activity_id}",
+            subject="WhatsApp Message Sent", interaction_date=now)
+        self.db.add(interaction)
+        await self.db.flush()
+        if create_followup:
+            task = FollowUp(interaction_id=interaction.id, assigned_to=actor_id,
+                due_date=now + timedelta(days=3), status="pending", notes="Follow up on WhatsApp message")
+            self.db.add(task)
+
+
+    async def list_templates(self, include_inactive):
+        query = select(WhatsAppTemplate).order_by(
+            WhatsAppTemplate.name, WhatsAppTemplate.id
+        )
+        if not include_inactive:
+            query = query.where(WhatsAppTemplate.active.is_(True))
+        return (await self.db.scalars(query)).all()
+
+    async def insert_template(self, params: dict):
+        return await self.db.scalar(
+            text("""INSERT INTO whatsapp_templates(name,body,active)
+        VALUES (:name,:body,:active) RETURNING id"""),
+            params,
+        )
+
+    async def update_template(self, params: dict):
+        return await self.db.scalar(
+            text("""UPDATE whatsapp_templates SET name=:name,body=:body,
+        active=:active,version=version+1 WHERE id=:key AND version=:version RETURNING version"""),
+            params,
+        )
+
+    async def get_chat_context(self, params: dict):
+        result = await self.db.execute(
+            text("""SELECT h.id AS hcp_id,t.id,t.body,t.version,h.name AS hcp_name,h.phone,h.assigned_to
+        FROM hcps h CROSS JOIN whatsapp_templates t WHERE h.id=:hcp AND t.id=:template
+        AND t.active AND (:all_hcps OR h.assigned_to=:actor) FOR SHARE OF h,t"""),
+            params,
+        )
+        return result.mappings().first()
+
+    async def get_recipient(self, actor_id: int, hcp_id: int, *, all_hcps: bool, lock: bool = False):
+        statement = select(HCP.id, HCP.name, HCP.phone, HCP.assigned_to).where(HCP.id == hcp_id)
+        if not all_hcps:
+            statement = statement.where(HCP.assigned_to == actor_id)
+        if lock:
+            statement = statement.with_for_update(read=True, of=HCP)
+        return (await self.db.execute(statement)).mappings().first()
+
+    async def latest_interaction(self, hcp_id: int, author_id: int | None):
+        statement = select(
+            Interaction.meeting_summary,
+            Interaction.discussed_products,
+            Interaction.details["outcomes"].as_string().label("outcomes"),
+        ).where(Interaction.hcp_id == hcp_id, Interaction.request_key.like("whatsapp:%").is_not(True))
+        if author_id is not None:
+            statement = statement.where(Interaction.user_id == author_id)
+        statement = statement.order_by(Interaction.interaction_date.desc(), Interaction.id.desc()).limit(1)
+        return (await self.db.execute(statement)).mappings().first()
+
+    async def list_activities(self, params: dict):
+        result = await self.db.execute(
+            text("""
+            SELECT a.id, a.actor_id=:actor AS is_own, a.event, a.created_at, a.template_id, a.template_version, u.name AS actor_name
+            FROM communication_activities a JOIN hcps h ON h.id=a.hcp_id LEFT JOIN users u ON u.id=a.actor_id
+            WHERE h.id=:hcp AND (:all_hcps OR h.assigned_to=:actor)
+            ORDER BY a.id DESC LIMIT 20
+        """),
+            params,
+        )
+        return result.mappings().all()
+
+    async def find_existing_activity(self, params: dict):
+        return await self.db.scalar(
+            text("""SELECT id FROM communication_activities WHERE request_id=:request
+        AND actor_id=:actor AND hcp_id=:hcp AND fingerprint=:fingerprint"""),
+            params,
+        )
+
+    async def insert_activity(self, params: dict):
+        return await self.db.scalar(
+            text("""INSERT INTO communication_activities
+        (actor_id,hcp_id,template_id,template_version,request_id,fingerprint)
+        VALUES (:actor,:hcp,:template,:version,:request,:fingerprint)
+        ON CONFLICT(request_id) DO NOTHING RETURNING id"""),
+            params,
+        )
+
+    async def commit(self):
+        await self.db.commit()
+
+    async def audit_change(
+        self, actor_id, resource, record_id, action, previous, current
+    ):
+        await audit_change(
+            self.db, actor_id, resource, record_id, action, previous, current
+        )

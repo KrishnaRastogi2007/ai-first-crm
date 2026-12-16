@@ -20,10 +20,28 @@ class EditTemplate(Template):
     version: int = Field(gt=0)
 
 
-class OpenChat(BaseModel):
+class BrochureSelection(BaseModel):
+    product_id: RecordId | None = None
+    product_version: RecordId | None = None
+
+
+class Confirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sent: bool
+    create_followup: bool = False
+
+
+class OpenChat(BrochureSelection):
     model_config = ConfigDict(extra="forbid")
     template_id: RecordId
     fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
     request_id: UUID
 
 
+
+
+class OpenDraft(BrochureSelection):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    message: str = Field(min_length=1, max_length=1500, pattern=r"^[^\x00]+$")
+    recipient_token: str = Field(pattern=r"^[a-f0-9]{64}$")
+    request_id: UUID
