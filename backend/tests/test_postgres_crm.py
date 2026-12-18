@@ -360,12 +360,17 @@ async def test_crm_write_and_audit(monkeypatch):
                 draft_checks.setattr(drafting.client, "generate_text", generator)
                 blocked = await client.post(draft_path, headers=compliance_headers)
                 assert blocked.status_code == 403
-                no_context = await client.post(draft_path, headers=forged_tool_headers)
+                generator.return_value = "Hi,\n\nHappy to introduce our products."
+                no_context = await client.post(draft_path, headers=forged_tool_headers, json={"language": "English"})
                 assert no_context.status_code == 200, no_context.text
                 assert no_context.json()["has_prior_interaction"] is False
                 assert '"has_prior_interaction": false' in generator.await_args.args[0]
+                assert generator.await_args.args[1] == drafting.INTRODUCTION_PROMPT
+                assert "initial introduction" in generator.await_args.args[0]
+                assert "\n\nHi," not in no_context.json()["message"]
                 assert "Revised catalog item" not in generator.await_args.args[0]
                 generator.reset_mock()
+                generator.return_value = "Thanks for discussing the product."
                 options = (await client.get(wa + "/options")).json()
                 assert "French" in options["draft_languages"]
                 assert "brochure_url" in options["template_fields"]

@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator, model_validator
 
 from app.modules.communication.templates import validate_body
 
@@ -52,3 +52,32 @@ class OpenDraft(BrochureSelection):
     message: str = Field(min_length=1, max_length=1500, pattern=r"^[^\x00]+$")
     recipient_token: str = Field(pattern=r"^[a-f0-9]{64}$")
     request_id: UUID
+
+
+class BulkPrepare(BrochureSelection):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    hcp_ids: list[RecordId] = Field(min_length=1, max_length=50)
+    template_id: RecordId | None = None
+    ai_base_draft: str | None = Field(default=None, min_length=1, max_length=1500)
+    language: str | None = Field(default=None, min_length=1, max_length=50)
+    batch_id: UUID | None = None
+    preview_only: StrictBool = False
+    preview_token: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    check_body = field_validator("ai_base_draft")(lambda value: validate_body(value) if value is not None else None)
+
+    @model_validator(mode="after")
+    def validate_selection(self):
+        if (self.template_id is None) == (self.ai_base_draft is None):
+            raise ValueError("Select exactly one template or base draft.")
+        if len(set(self.hcp_ids)) != len(self.hcp_ids):
+            raise ValueError("HCP IDs must be unique.")
+        if self.product_version is not None and self.product_id is None:
+            raise ValueError("Select a product for its brochure version.")
+        return self
+
+
+class BulkConfirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    batch_id: UUID
+    activity_ids: list[RecordId] = Field(min_length=1, max_length=50)
+    create_followup: StrictBool = False

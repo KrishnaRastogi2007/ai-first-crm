@@ -1,0 +1,22 @@
+.whatsapp-bulk-bar, .whatsapp-bulk-header, .whatsapp-bulk-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .7rem;
+}
+.whatsapp-bulk-bar { padding: .75rem 1rem; background: #edf7f2; border-block: 1px solid #c7e2d5; }
+.whatsapp-bulk-bar span { font-weight: 600; color: #235b48; }
+.whatsapp-bulk-check, .whatsapp-bulk-dialog input[type="checkbox"] { width: 17px !important; height: 17px; min-width: 17px; margin: 0; accent-color: #087a55; }
+.whatsapp-bulk-dialog { width: min(94vw, 760px); max-height: 90vh; overflow: auto; color: #173a30; }
+.whatsapp-bulk-header { justify-content: space-between; border-bottom: 1px solid #dbe8e1; padding-bottom: .7rem; }
+.whatsapp-bulk-header h2, .whatsapp-bulk-header p { margin: .25rem 0; }
+.whatsapp-bulk-settings, .whatsapp-bulk-summary, .whatsapp-bulk-queue { display: grid; gap: .8rem; padding: 1rem 0; }
+.whatsapp-bulk-settings label { display: grid; gap: .35rem; font-weight: 600; }
+.whatsapp-bulk-settings select, .whatsapp-bulk-settings textarea { width: 100%; box-sizing: border-box; }
+.whatsapp-bulk-previews, .whatsapp-bulk-confirm-list, .whatsapp-bulk-results { max-height: 260px; overflow: auto; }
+.whatsapp-bulk-previews details, .whatsapp-bulk-message { white-space: pre-wrap; overflow-wrap: anywhere; padding: .8rem; background: #eff8f2; border: 1px solid #c7e2d5; border-radius: 8px; margin-bottom: .5rem; }
+.whatsapp-bulk-previews summary { cursor: pointer; font-weight: 600; }
+.whatsapp-bulk-message { font-size: 1rem; line-height: 1.6; }
+.whatsapp-bulk-dialog .whatsapp-bulk-primary { background: #075e45; color: white; font-weight: 600; }
+.whatsapp-bulk-dialog .whatsapp-bulk-primary:disabled { opacity: .55; }
+.whatsapp-bulk-queue progress { width: 100%; accent-color: #087a55; }
+.whatsapp-bulk-confirm-list label, .whatsapp-bulk-inline { display: flex; align-items: center; gap: .65rem; padding: .4rem; }
+.whatsapp-bulk-results li { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem; border-bottom: 1px solid #dbe8e1; }
+.whatsapp-bulk-skips, .whatsapp-bulk-error { color: #9a3b1d; overflow-wrap: anywhere; }

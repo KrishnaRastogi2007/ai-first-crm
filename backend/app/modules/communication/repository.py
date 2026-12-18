@@ -1,11 +1,12 @@
 """Database queries for communication."""
 
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 from app.modules.followup.models import FollowUp
 from app.modules.communication.models import CommunicationActivity
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.audit.repository import audit_change
 from app.modules.communication.models import WhatsAppTemplate
@@ -92,6 +93,54 @@ class WhatsAppRepository:
         )
         return result.mappings().first()
 
+    async def get_base_context(self, actor_id, hcp_id, all_hcps):
+        result = await self.db.execute(text("""SELECT h.id AS hcp_id,h.name AS hcp_name,h.phone,h.assigned_to,
+            h.organization AS hcp_organization,
+            COALESCE((SELECT string_agg(s.name, ', ' ORDER BY s.name)
+                FROM hcp_specializations hs JOIN specializations s ON s.id=hs.specialization_id
+                WHERE hs.hcp_id=h.id), h.specialty) AS hcp_specializations,
+            (SELECT name FROM users WHERE id=h.assigned_to) AS assigned_rep_name
+            FROM hcps h WHERE h.id=:hcp AND (:all_hcps OR h.assigned_to=:actor) FOR SHARE OF h"""),
+            {"hcp": hcp_id, "actor": actor_id, "all_hcps": all_hcps})
+        return result.mappings().first()
+
+    async def lock_batch(self, batch_id: UUID):
+        # Serialize creation of the same batch across workers.
+        await self.db.execute(text("SELECT pg_advisory_xact_lock(:key)"),
+                              {"key": int.from_bytes(batch_id.bytes[:8], 'big', signed=True)})
+
+    async def batch_activities(self, batch_id):
+        return (await self.db.scalars(select(CommunicationActivity).where(
+            CommunicationActivity.batch_id == batch_id).order_by(CommunicationActivity.id))).all()
+
+    def dispatch_session(self):
+        return async_sessionmaker(self.db.bind, expire_on_commit=False)()
+
+    async def create_bulk_activity(self, **values):
+        activity = CommunicationActivity(**values)
+        self.db.add(activity)
+        await self.db.flush()
+        return activity
+
+    async def lock_bulk_activities(self, batch_id, actor_id, activity_ids):
+        return (await self.db.scalars(select(CommunicationActivity).where(
+            CommunicationActivity.batch_id == batch_id, CommunicationActivity.actor_id == actor_id,
+            CommunicationActivity.id.in_(activity_ids)).order_by(CommunicationActivity.id)
+            .with_for_update().execution_options(populate_existing=True))).all()
+
+    async def lock_dispatch(self, activity_id):
+        return await self.db.scalar(select(CommunicationActivity).where(
+            CommunicationActivity.id == activity_id).with_for_update().execution_options(populate_existing=True))
+
+    async def lock_external(self, message_id, reference):
+        filters = CommunicationActivity.external_message_id == message_id
+        if reference:
+            filters = filters | ((CommunicationActivity.request_id == reference) &
+                                 CommunicationActivity.external_message_id.is_(None))
+        return await self.db.scalar(select(CommunicationActivity).where(
+            CommunicationActivity.provider_used == "meta_cloud", filters)
+            .with_for_update().execution_options(populate_existing=True))
+
     async def get_recipient(self, actor_id: int, hcp_id: int, *, all_hcps: bool, lock: bool = False):
         statement = select(HCP.id, HCP.name, HCP.phone, HCP.assigned_to).where(HCP.id == hcp_id)
         if not all_hcps:
@@ -156,7 +205,7 @@ class WhatsAppRepository:
     async def list_activities(self, params: dict):
         result = await self.db.execute(
             text("""
-            SELECT a.id, a.actor_id=:actor AS is_own, a.event, a.created_at, a.template_id, a.template_version, u.name AS actor_name
+            SELECT a.id, a.actor_id=:actor AS is_own, a.event, a.created_at, a.template_id, a.template_version, u.name AS actor_name, a.provider_used, a.batch_id
             FROM communication_activities a JOIN hcps h ON h.id=a.hcp_id LEFT JOIN users u ON u.id=a.actor_id
             WHERE h.id=:hcp AND (:all_hcps OR h.assigned_to=:actor)
             ORDER BY a.id DESC LIMIT 20

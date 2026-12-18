@@ -1,13 +1,17 @@
 """Manage CRM templates and prepare authorized WhatsApp click-to-chat links."""
 
-from fastapi import APIRouter, Depends, Query
+import hmac
+from hashlib import sha256
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
 
 from app.core.config import settings
 from app.core.dependencies import require_roles
 from app.db.database import get_db
 from app.modules.communication.drafting import draft_languages
 from app.modules.communication.repository import WhatsAppRepository
-from app.modules.communication.schemas import Confirmation, DraftRequest, EditTemplate, OpenChat, OpenDraft, RecordId, Template
+from app.modules.communication.schemas import BulkConfirm, BulkPrepare, Confirmation, DraftRequest, EditTemplate, OpenChat, OpenDraft, RecordId, Template
 from app.modules.communication.service import WhatsAppService
 from app.modules.communication.templates import TEMPLATE_FIELDS
 
@@ -18,6 +22,49 @@ admin = require_roles("admin")
 
 def get_service(db=Depends(get_db)) -> WhatsAppService:
     return WhatsAppService(WhatsAppRepository(db))
+
+
+@router.get("/config")
+async def provider_config(user=Depends(operator), service: WhatsAppService = Depends(get_service)):
+    return service.config()
+
+
+@router.post("/bulk/prepare")
+async def bulk_prepare(data: BulkPrepare, user=Depends(operator), service: WhatsAppService = Depends(get_service)):
+    return await service.bulk_prepare(data, user)
+
+
+@router.post("/bulk/confirm")
+async def bulk_confirm(data: BulkConfirm, user=Depends(operator), service: WhatsAppService = Depends(get_service)):
+    return await service.bulk_confirm(data, user)
+
+
+@router.get("/webhook", response_class=PlainTextResponse)
+async def verify_webhook(mode: str = Query(alias="hub.mode"), token: str = Query(alias="hub.verify_token"),
+                         challenge: str = Query(alias="hub.challenge")):
+    expected = settings.META_WEBHOOK_VERIFY_TOKEN.get_secret_value()
+    if not expected or mode != "subscribe" or not hmac.compare_digest(token.encode(), expected.encode()):
+        raise HTTPException(403, "Webhook verification failed.")
+    return challenge
+
+
+@router.post("/webhook")
+async def receive_webhook(request: Request, service: WhatsAppService = Depends(get_service)):
+    secret = settings.META_APP_SECRET.get_secret_value()
+    body = await request.body()
+    expected = "sha256=" + hmac.new(secret.encode(), body, sha256).hexdigest()
+    signature = request.headers.get("X-Hub-Signature-256", "")
+    if not secret or not hmac.compare_digest(signature.encode(), expected.encode()):
+        raise HTTPException(403, "Webhook signature verification failed.")
+    try:
+        payload = await request.json()
+    except ValueError:
+        raise HTTPException(400, "Invalid webhook payload.") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Invalid webhook payload.")
+    if payload.get("object") == "whatsapp_business_account":
+        await service.webhook_statuses(payload)
+    return {"received": True}
 
 
 @router.get("/templates")

@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     DATABASE_URL: str = Field(min_length=1)
 
     HCP_DEFAULT_COUNTRY_CODE: str = Field(default="+91", pattern=r"^\+[1-9][0-9]{0,2}$")
+    WHATSAPP_PROVIDER: Literal["wa_link", "meta_cloud"] = "wa_link"
+    META_WHATSAPP_TOKEN: SecretStr = SecretStr("")
+    META_PHONE_NUMBER_ID: str | None = None
+    META_API_VERSION: str = Field(default="v21.0", pattern=r"^v[0-9]+\.[0-9]+$")
+    META_WEBHOOK_VERIFY_TOKEN: SecretStr = SecretStr("")
+    META_APP_SECRET: SecretStr = SecretStr("")
     WHATSAPP_AI_ENABLED: bool = False
     WHATSAPP_AI_MODEL: str = ""
     WHATSAPP_AI_LANGUAGE: str = Field(default="English", min_length=1, max_length=50)

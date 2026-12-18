@@ -5,6 +5,13 @@ const labels = {
   sent: "Marked as sent",
   sent_with_followup: "Sent · follow-up created",
   abandoned: "Abandoned",
+  queued: "Queued for Meta",
+  dispatching: "Dispatch in progress",
+  dispatch_unknown: "Delivery unconfirmed",
+  submitted: "Submitted to Meta",
+  delivered: "Delivered",
+  read: "Read",
+  failed: "Failed",
 };
 
 export default function WhatsAppActivity({ history, disabled, onConfirm }) {
@@ -17,7 +24,7 @@ export default function WhatsAppActivity({ history, disabled, onConfirm }) {
         return <li key={item.id}>
           <div className="whatsapp-activity-top">
             <strong>{item.actor_name || "CRM user"}</strong>
-            <span className="whatsapp-status" data-event={item.event}>{labels[item.event] || item.event}</span>
+            <span className="whatsapp-status" data-event={item.event}>{item.provider_used === "meta_cloud" && item.event === "sent" ? "Sent by Meta" : labels[item.event] || item.event}</span>
           </div>
           <div className="whatsapp-activity-meta">
             <time dateTime={item.created_at}>{createdAt.toLocaleString(undefined, {

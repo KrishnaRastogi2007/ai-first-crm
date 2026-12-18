@@ -10,6 +10,7 @@ import {
 import { api, write } from "../app/api";
 import AudioPanel from "../features/interactions/AudioPanel";
 import WhatsAppPanel, { WhatsAppIcon } from "../features/communication/WhatsAppPanel";
+import BulkWhatsApp from "../features/communication/BulkWhatsApp";
 import ProductPicker from "../features/interactions/ProductPicker";
 import InteractionForm from "../features/interactions/InteractionForm";
 import ReviewPanel from "../features/compliance/ReviewPanel";
@@ -171,6 +172,23 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
 }
 export default function Workspace({ page, title, user }) {
   const officer = user.role === "compliance_officer";
+  const [bulkConfig, setBulkConfig] = useState(null);
+  const [bulkSelected, setBulkSelected] = useState([]);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const canBulk = page === "hcps" && !officer;
+  useEffect(() => {
+    setBulkSelected([]);
+    setBulkOpen(false);
+    setBulkConfig(null);
+    if (!canBulk) return;
+    const controller = new AbortController();
+    api("v2/whatsapp/config", { signal: controller.signal }).then(setBulkConfig).catch(() => {});
+    return () => controller.abort();
+  }, [canBulk, user.id, user.role]);
+  function toggleBulk(id) {
+    setBulkSelected(current => current.includes(id) ? current.filter(value => value !== id)
+      : current.length < (bulkConfig?.max_batch_size ?? 50) ? [...current, id] : current);
+  }
   const internal = ["admin", "sales_manager", "compliance_officer"].includes(user.role);
   const [followupStatus, setFollowupStatus] = useState("");
   const [reviewStatus, setReviewStatus] = useState("");
@@ -482,10 +500,17 @@ export default function Workspace({ page, title, user }) {
             </div>
           )}
         </div>
+        {canBulk && bulkConfig && <div className="whatsapp-bulk-bar">
+          <span>{bulkSelected.length} / {bulkConfig.max_batch_size} selected</span>
+          <button type="button" className="whatsapp-row-action" disabled={!bulkSelected.length || busy}
+            onClick={() => setBulkOpen(true)}><WhatsAppIcon /> Bulk WhatsApp ({bulkSelected.length} Selected)</button>
+          <button type="button" disabled={!bulkSelected.length} onClick={() => setBulkSelected([])}>Clear selection</button>
+        </div>}
         <div className="scroll">
           <table>
             <thead>
               <tr>
+                {canBulk && bulkConfig && <th scope="col">Select</th>}
                 {tableColumns.map((k) => (
                   <th key={k} scope="col">{page === "users" && k === "is_active" ? "Account Status" : label(k)}</th>
                 ))}
@@ -495,6 +520,10 @@ export default function Workspace({ page, title, user }) {
             <tbody>
               {rows?.map((r) => (
                 <tr key={r.id}>
+                  {canBulk && bulkConfig && <td><input className="whatsapp-bulk-check" type="checkbox"
+                    aria-label={`Select ${r.name} for bulk WhatsApp`} checked={bulkSelected.includes(r.id)}
+                    disabled={!bulkSelected.includes(r.id) && bulkSelected.length >= bulkConfig.max_batch_size}
+                    onChange={() => toggleBulk(r.id)} /></td>}
                   {tableColumns.map((k) => (
                     <td key={k}>
                       {page === "users" && k === "is_active" ? (
@@ -589,6 +618,8 @@ export default function Workspace({ page, title, user }) {
         </footer>
       </div>
       {error && !mode && <p role="alert">{error}</p>}
+      {bulkOpen && <BulkWhatsApp config={bulkConfig} hcpIds={bulkSelected}
+        onClose={() => setBulkOpen(false)} />}
       {mode && (
         <dialog open className={mode === "whatsapp" ? "whatsapp-dialog" : undefined}
           aria-label={mode === "whatsapp" ? "WhatsApp message" : "Record details"}>

@@ -30,6 +30,9 @@ class CommunicationActivity(Base):
     event: Mapped[str] = mapped_column(Text, server_default=text("'click_to_chat_requested'"))
     request_id: Mapped[UUID] = mapped_column(Uuid, unique=True)
     fingerprint: Mapped[str] = mapped_column(Text)
+    batch_id: Mapped[UUID | None] = mapped_column(Uuid, index=True)
+    provider_used: Mapped[str] = mapped_column(String(32), server_default=text("'wa_link'"))
+    external_message_id: Mapped[str | None] = mapped_column(String(128), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_communication_hcp", hcp_id, id.desc()),)
