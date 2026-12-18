@@ -26,6 +26,9 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
   const [templates, setTemplates] = useState([]);
   const [selected, select] = useState("");
   const [aiEnabled, setAiEnabled] = useState(null);
+  const [languages, setLanguages] = useState([]);
+  const [language, setLanguage] = useState("");
+  const [detailedContext, setDetailedContext] = useState(false);
   const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
   const [feedback, setFeedback] = useState("");
@@ -48,6 +51,9 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
     ]).then(([products, items, activities, options]) => {
       if (controller.signal.aborted) return;
       setAiEnabled(options?.ai_draft_enabled ?? null);
+      const available = options?.draft_languages ?? [];
+      setLanguages(available);
+      setLanguage(previous => available.includes(previous) ? previous : options?.default_language ?? "");
       setBrochures(products);
       setHistory(activities);
       setTemplates(items);
@@ -102,6 +108,22 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
           </select>
         </label>
       </div>
+      {aiEnabled && languages.length > 0 && <label>
+        AI draft language
+        <select value={language} onChange={e => {
+          setLanguage(e.target.value);
+          setDraft(null);
+        }}>
+          {languages.map(name => <option key={name} value={name}>{name}</option>)}
+        </select>
+      </label>}
+      {aiEnabled && <label>
+        <input type="checkbox" checked={detailedContext} onChange={e => {
+          setDetailedContext(e.target.checked);
+          setDraft(null);
+        }} />
+        Include doctor name, meeting summary, notes and consented voice transcript. This may contain patient information. Only select if authorized to share it with the AI provider.
+      </label>}
       <div className="whatsapp-actions">
         <button type="button" className="whatsapp-primary" disabled={!template?.active} onClick={() => run(async () => {
           setDraft(null);
@@ -110,7 +132,9 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
           setPreview({ ...result, request_id: crypto.randomUUID() });
         })}>Preview message</button>
         <button type="button" disabled={aiEnabled !== true} onClick={() => run(async () => {
-          const result = await write(path + "/draft", {});
+          const result = await write(path + "/draft", {
+            ...(language ? { language } : {}), detailed_context: detailedContext,
+          });
           setPreview(null);
           setDraft({ ...result, request_id: crypto.randomUUID() });
         })}>{"\u2728"} Draft with AI</button>
@@ -124,6 +148,9 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
       </p>}
       {busy && <p role="status">Working...</p>}
       {draft && <div className="whatsapp-preview">
+        {detailedContext && <p role="status">{draft.voice_transcript_included
+          ? "Consented voice transcript included in AI context."
+          : "No eligible voice transcript available. Used saved meeting details."}</p>}
         <strong>To {draft.phone}</strong>
         <label>Review and edit your AI draft
           <textarea rows={6} maxLength={1500} value={draft.message}

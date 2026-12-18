@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends
 from app.core.config import settings
 from app.core.dependencies import require_roles
 from app.db.database import get_db
+from app.modules.communication.drafting import draft_languages
 from app.modules.communication.repository import WhatsAppRepository
-from app.modules.communication.schemas import Confirmation, EditTemplate, OpenChat, OpenDraft, RecordId, Template
+from app.modules.communication.schemas import Confirmation, DraftRequest, EditTemplate, OpenChat, OpenDraft, RecordId, Template
 from app.modules.communication.service import WhatsAppService
 
 router = APIRouter(prefix="/api/v2/whatsapp", tags=["WhatsApp"])
@@ -85,13 +86,20 @@ async def confirm(hcp_id: RecordId, activity_id: RecordId, data: Confirmation,
 
 @router.get("/options")
 async def options(user=Depends(operator)):
-    return {"ai_draft_enabled": settings.WHATSAPP_AI_ENABLED}
+    return {
+        "ai_draft_enabled": settings.WHATSAPP_AI_ENABLED,
+        "draft_languages": draft_languages(),
+        "default_language": settings.WHATSAPP_AI_LANGUAGE,
+    }
 
 
 @router.post("/hcps/{hcp_id}/draft")
-async def create_draft(hcp_id: RecordId, user=Depends(operator),
+async def create_draft(hcp_id: RecordId, data: DraftRequest | None = None, user=Depends(operator),
                        service: WhatsAppService = Depends(get_service)):
-    return await service.draft(hcp_id, user)
+    return await service.draft(
+        hcp_id, user, data.language if data else None,
+        detailed_context=data.detailed_context if data else False,
+    )
 
 
 @router.post("/hcps/{hcp_id}/draft/open")

@@ -400,7 +400,7 @@ export default function Workspace({ page, title, user }) {
               {[
                 ["actor", "Actor name", "search"], ["from_date", "From date (UTC)", "date"], ["to_date", "To date (UTC)", "date"],
                 ["role", "Actor role", ["admin", "sales_manager", "field_representative", "compliance_officer"]],
-                ["action", "Action", ["INSERT", "UPDATE", "DELETE"]],
+                ["action", "Action", ["INSERT", "UPDATE", "DELETE", "READ"]],
               ].map(([key, title, input]) => {
                 const change = e => { setAuditFilters({ ...auditFilters, [key]: e.target.value }); cursor([null]); turn(1); };
                 return <label key={key}>{title}{Array.isArray(input) ?

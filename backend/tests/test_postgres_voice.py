@@ -219,6 +219,80 @@ async def test_voice_new_atomic_and_concurrent_approval(voice):
     assert TRANSCRIPT not in json.dumps(events)
 
 
+async def test_whatsapp_detailed_context_uses_consented_voice(voice, monkeypatch):
+    from app.api.middleware import rate_limit
+    from app.modules.communication import drafting
+
+    client, sessions, users, hcps, auth, _, _ = voice
+    rep, _, admin, _ = auth
+    monkeypatch.setattr(rate_limit, "engine", sessions.kw["bind"])
+    monkeypatch.setattr(drafting.settings, "WHATSAPP_AI_ENABLED", True)
+    monkeypatch.setattr(drafting.settings, "WHATSAPP_AI_USER_RPM", 20)
+    monkeypatch.setattr(drafting.settings, "WHATSAPP_AI_GLOBAL_RPM", 20)
+    generator = AsyncMock(return_value="Thank you for your time.")
+    monkeypatch.setattr(drafting.client, "generate_text", generator)
+    async with sessions.begin() as db:
+        hcp = await db.get(HCP, hcps[0].id)
+        hcp.phone = "+919876543210"
+
+    registration = await client.post(ROOT, headers=rep, json={
+        "hcp_id": hcps[0].id, "request_id": str(uuid4()),
+        "consent_confirmed": True, "whatsapp_followup_consent": True,
+    })
+    assert registration.status_code == 201, registration.text
+    draft_id = registration.json()["id"]
+    path = f"{ROOT}/{draft_id}"
+    processed = await process(client, path, rep)
+    assert processed.status_code == 200
+    edited = await review(client, path, rep, processed.json()["revision"], {
+        "subject": "Reviewed meeting", "interaction_type": "meeting",
+        "interaction_date": "2026-11-28T10:00:00Z",
+        "meeting_summary": "Discussed brochure with the doctor",
+        "notes": "Patient example identifier MRN1234",
+    }, [])
+    assert edited.status_code == 200, edited.text
+    approved = await client.post(path + "/approve", headers=rep,
+                                 json={"revision": edited.json()["revision"]})
+    assert approved.status_code == 200, approved.text
+    assert (await client.get(path, headers=rep)).json()["transcript"] is None
+
+    url = f"http://test/api/v2/whatsapp/hcps/{hcps[0].id}/draft"
+    response = await client.post(url, headers=rep, json={})
+    assert response.status_code == 200, response.text
+    assert not response.json()["voice_transcript_included"]
+    assert TRANSCRIPT not in generator.await_args.args[0]
+    assert "MRN1234" not in generator.await_args.args[0]
+
+    response = await client.post(url, headers=rep, json={"detailed_context": True})
+    assert response.status_code == 200, response.text
+    assert response.json()["voice_transcript_included"]
+    payload = json.loads(generator.await_args.args[0])
+    assert payload["hcp_name"] == "Voice HCP"
+    assert payload["summary"] == "Discussed brochure with the doctor"
+    assert payload["notes"] == "Patient example identifier MRN1234"
+    assert payload["voice_transcript"] == TRANSCRIPT
+    assert "987654" not in generator.await_args.args[0]
+    audit = (await client.get("audit?action=READ", headers=admin)).json()
+    assert any(event["record_id"] == approved.json()["interaction_id"]
+               and event["changes"]["event"]["new"] == "whatsapp_ai_context_requested"
+               for event in audit)
+    assert "MRN1234" not in json.dumps(audit)
+
+    response = await client.post(url, headers=admin, json={"detailed_context": True})
+    assert response.status_code == 200, response.text
+    assert not response.json()["voice_transcript_included"]
+    async with sessions.begin() as db:
+        stored = await db.get(VoiceDraft, draft_id)
+        stored.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+    response = await client.post(url, headers=rep, json={"detailed_context": True})
+    assert response.status_code == 200, response.text
+    assert not response.json()["voice_transcript_included"]
+    async with sessions.begin() as db:
+        await voice_service.expire_voice_drafts(db)
+        stored = await db.get(VoiceDraft, draft_id)
+        assert stored.status == "approved" and stored.transcript is None
+
+
 async def test_voice_existing_proposal_preserves_fields_and_keeps_task_scope(voice):
     client, _, users, hcps, auth, _, _ = voice
     rep, _, admin, _ = auth

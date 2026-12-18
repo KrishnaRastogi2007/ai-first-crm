@@ -13,6 +13,8 @@ DraftStatus = Literal["consented", "processing", "draft", "approved", "rejected"
 RecordId = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
 Text = Annotated[str, AfterValidator(clean_voice_text)]
 Label = Annotated[Text, Field(min_length=1, max_length=200)]
+CRM_VOICE_SCOPE = "record_transcribe_and_prepare_crm_draft_v1"
+WHATSAPP_VOICE_SCOPE = "record_transcribe_crm_draft_and_whatsapp_followup_v1"
 
 
 class VoicePayload(BaseModel):
@@ -24,6 +26,7 @@ class ConsentRegistration(VoicePayload):
     interaction_id: RecordId | None = None
     request_id: UUID
     consent_confirmed: StrictBool
+    whatsapp_followup_consent: StrictBool = False
 
     @field_validator("consent_confirmed")
     @classmethod

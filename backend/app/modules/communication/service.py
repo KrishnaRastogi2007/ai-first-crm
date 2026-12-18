@@ -9,7 +9,8 @@ from fastapi import HTTPException
 
 from app.api.middleware.rate_limit import shared_limit
 from app.core.config import settings
-from app.modules.communication.drafting import generate_draft
+from app.modules.communication.drafting import GREETINGS, draft_languages, generate_draft
+from app.modules.communication.privacy import followup_topics
 from app.modules.communication.repository import WhatsAppRepository
 from app.modules.communication.schemas import EditTemplate, OpenChat, OpenDraft, Template
 from app.modules.communication.templates import normalize_phone, render
@@ -126,31 +127,61 @@ class WhatsAppService:
         ).hexdigest()
         return row["name"], phone, token
 
-    async def draft(self, hcp_id, user):
+    async def draft(self, hcp_id, user, language=None, *, detailed_context=False):
         if not settings.WHATSAPP_AI_ENABLED:
             raise HTTPException(404, "AI drafting is disabled")
-        name, phone, token = await self._recipient(hcp_id, user)
+        language = language or settings.WHATSAPP_AI_LANGUAGE
+        if language not in draft_languages():
+            raise HTTPException(422, "Select a supported draft language.")
+        _, _, token = await self._recipient(hcp_id, user)
+        await self.repository.commit()
+        await shared_limit(None, "whatsapp_draft_user", settings.WHATSAPP_AI_USER_RPM, principal=str(user.id))
+        await shared_limit(None, "whatsapp_draft_global", settings.WHATSAPP_AI_GLOBAL_RPM, principal="all")
+        name, _, latest_token = await self._recipient(hcp_id, user, lock=True)
+        if not hmac.compare_digest(token, latest_token):
+            raise HTTPException(409, "Recipient changed. Generate a fresh draft.")
         interaction = await self.repository.latest_interaction(
-            hcp_id, None if user.role in GLOBAL_HCP_ROLES else user.id,
+            hcp_id, None if user.role in GLOBAL_HCP_ROLES else user.id, detailed=detailed_context,
         )
         if interaction is None:
             raise HTTPException(422, "Log an interaction before drafting a follow-up.")
-        context = {
-            "summary": (interaction["meeting_summary"] or "")[:1400].strip(),
-            "outcomes": (interaction["outcomes"] or "")[:500].strip(),
-            "products": [item["name"] for item in (interaction["discussed_products"] or [])[:10]],
-        }
-        if not any(context.values()):
+        summary = interaction["meeting_summary"] or ""
+        outcomes = interaction["outcomes"] or ""
+        products = interaction["discussed_products"] or []
+        notes = (interaction["notes"] or "") if detailed_context else ""
+        transcript = await self.repository.consented_transcript(
+            hcp_id, interaction["id"], user.id,
+        ) if detailed_context else None
+        if not (summary.strip() or outcomes.strip() or products or notes.strip() or transcript):
             raise HTTPException(422, "Add an outcome, discussed product or meeting summary first.")
+        product_ids = list(dict.fromkeys(item["id"] for item in products[:10]))
+        context = {
+            "topics": followup_topics(summary, outcomes),
+            "products": await self.repository.approved_product_names(product_ids) if product_ids else [],
+        }
+        if detailed_context:
+            context.update({
+                "hcp_name": name,
+                "summary": summary[:6000],
+                "outcomes": outcomes[:3000],
+                "notes": notes[:3000],
+            })
+            if transcript:
+                context["voice_transcript"] = transcript[:8000]
+            await self.repository.audit_change(
+                user.id, "interactions", interaction["id"], "READ", {},
+                {"event": "whatsapp_ai_context_requested", "hcp_id": hcp_id,
+                 "language": language, "voice_transcript_included": bool(transcript)},
+            )
         await self.repository.commit()  # Release the database connection before calling Groq.
-        await shared_limit(None, "whatsapp_draft_user", settings.WHATSAPP_AI_USER_RPM, principal=str(user.id))
-        await shared_limit(None, "whatsapp_draft_global", settings.WHATSAPP_AI_GLOBAL_RPM, principal="all")
-        body = await generate_draft(context)
+        body = await generate_draft(context, language)
         _, current_phone, current_token = await self._recipient(hcp_id, user)
         if not hmac.compare_digest(token, current_token):
             raise HTTPException(409, "Recipient changed. Generate a fresh draft.")
-        return {"phone": current_phone, "message": f"Hi {name},\n\n{body}\n\n{user.name}",
-                "recipient_token": token}
+        greeting = GREETINGS.get(language)
+        salutation = f"{greeting} {name}" if greeting else name
+        return {"phone": current_phone, "message": f"{salutation},\n\n{body}\n\n{user.name}",
+                "recipient_token": token, "voice_transcript_included": bool(transcript)}
 
     async def open_draft(self, hcp_id, data: OpenDraft, user):
         if not settings.WHATSAPP_AI_ENABLED:

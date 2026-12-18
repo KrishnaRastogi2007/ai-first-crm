@@ -19,7 +19,7 @@ async def list_audit_events(
     limit: int = Query(50, ge=1, le=100),
     actor: str | None = Query(None, max_length=100),
     role: Literal["admin", "sales_manager", "field_representative", "compliance_officer"] | None = None,
-    action: Literal["INSERT", "UPDATE", "DELETE"] | None = None,
+    action: Literal["INSERT", "UPDATE", "DELETE", "READ"] | None = None,
     from_date: date | None = None,
     to_date: date | None = None,
     db: AsyncSession = Depends(get_db),

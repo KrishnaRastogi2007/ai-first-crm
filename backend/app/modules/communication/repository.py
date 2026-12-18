@@ -4,13 +4,15 @@ from datetime import datetime, timedelta, timezone
 
 from app.modules.followup.models import FollowUp
 from app.modules.communication.models import CommunicationActivity
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.repository import audit_change
 from app.modules.communication.models import WhatsAppTemplate
 from app.modules.hcp.models import HCP
-from app.modules.interaction.models import Interaction
+from app.modules.interaction.models import Interaction, VoiceDraft
+from app.modules.interaction.repository import InteractionRepository
+from app.modules.interaction.voice_schemas import WHATSAPP_VOICE_SCOPE
 
 
 class WhatsAppRepository:
@@ -84,16 +86,36 @@ class WhatsAppRepository:
             statement = statement.with_for_update(read=True, of=HCP)
         return (await self.db.execute(statement)).mappings().first()
 
-    async def latest_interaction(self, hcp_id: int, author_id: int | None):
+    async def latest_interaction(self, hcp_id: int, author_id: int | None, *, detailed: bool = False):
         statement = select(
+            Interaction.id,
             Interaction.meeting_summary,
             Interaction.discussed_products,
             Interaction.details["outcomes"].as_string().label("outcomes"),
         ).where(Interaction.hcp_id == hcp_id, Interaction.request_key.like("whatsapp:%").is_not(True))
+        if detailed:
+            statement = statement.add_columns(Interaction.notes)
         if author_id is not None:
             statement = statement.where(Interaction.user_id == author_id)
         statement = statement.order_by(Interaction.interaction_date.desc(), Interaction.id.desc()).limit(1)
         return (await self.db.execute(statement)).mappings().first()
+
+    async def consented_transcript(self, hcp_id: int, interaction_id: int, owner_id: int):
+        statement = select(VoiceDraft.transcript).where(
+            VoiceDraft.hcp_id == hcp_id,
+            VoiceDraft.owner_id == owner_id,
+            VoiceDraft.result["interaction_id"].as_integer() == interaction_id,
+            VoiceDraft.status == "approved",
+            VoiceDraft.consent_scope == WHATSAPP_VOICE_SCOPE,
+            VoiceDraft.withdrawn_at.is_(None),
+            VoiceDraft.expires_at > func.clock_timestamp(),
+            VoiceDraft.transcript.is_not(None),
+        ).order_by(VoiceDraft.approved_at.desc(), VoiceDraft.id.desc()).limit(1)
+        return await self.db.scalar(statement)
+
+    async def approved_product_names(self, product_ids: list[int]) -> list[str]:
+        products = await InteractionRepository(self.db).approved_products(product_ids)
+        return [products[product_id]["name"] for product_id in product_ids if product_id in products]
 
     async def list_activities(self, params: dict):
         result = await self.db.execute(

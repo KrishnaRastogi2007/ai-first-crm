@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 from app.modules.communication.templates import validate_body
 
@@ -38,6 +38,12 @@ class OpenChat(BrochureSelection):
     request_id: UUID
 
 
+
+
+class DraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    language: str | None = Field(default=None, min_length=1, max_length=50)
+    detailed_context: StrictBool = False
 
 
 class OpenDraft(BrochureSelection):

@@ -1,7 +1,7 @@
 import json
 from datetime import datetime
 
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
@@ -88,6 +88,10 @@ class VoiceRepository:
 
     async def expired(self, now: datetime):
         return (await self.db.scalars(
-            select(VoiceDraft).where(VoiceDraft.expires_at <= now, VoiceDraft.status.in_(OPEN_STATUSES))
+            select(VoiceDraft).where(
+                VoiceDraft.expires_at <= now,
+                or_(VoiceDraft.status.in_(OPEN_STATUSES),
+                    and_(VoiceDraft.status == "approved", VoiceDraft.transcript.is_not(None))),
+            )
             .order_by(VoiceDraft.expires_at, VoiceDraft.id).limit(50).with_for_update(skip_locked=True)
         )).all()

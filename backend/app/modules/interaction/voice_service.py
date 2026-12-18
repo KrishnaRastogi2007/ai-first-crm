@@ -26,10 +26,11 @@ from app.modules.interaction.schemas import InteractionResponse
 from app.modules.interaction.voice_repository import OPEN_STATUSES, VoiceRepository
 from app.modules.interaction.voice_schemas import (
     ConsentRegistration, Extraction, VoiceApproval, VoiceDraftResponse, VoiceDraftSummary, VoiceReview,
+    CRM_VOICE_SCOPE, WHATSAPP_VOICE_SCOPE,
 )
 
 PURPOSE = "hcp_meeting_documentation"
-CONSENT_SCOPE = "record_transcribe_and_prepare_crm_draft_v1"
+CONSENT_SCOPE = CRM_VOICE_SCOPE
 RETENTION = timedelta(hours=24)
 PROCESSING_LEASE = timedelta(minutes=2)
 MAX_ATTEMPTS = 3
@@ -48,6 +49,10 @@ async def expire_voice_drafts(db: AsyncSession) -> int:
     repository = VoiceRepository(db)
     rows = await repository.expired(utcnow())
     for row in rows:
+        if row.status == "approved":
+            row.transcript = None
+            await repository.audit(row, "EXPIRE", None, transcript_only=True)
+            continue
         _purge(row)
         row.status = "expired"
         row.revision += 1
@@ -122,21 +127,24 @@ class VoiceService:
     async def register(self, user: Users, data: ConsentRegistration):
         await self._scope(user, data.hcp_id, data.interaction_id, lock=True)
         now = utcnow()
+        scope = WHATSAPP_VOICE_SCOPE if data.whatsapp_followup_consent else CONSENT_SCOPE
         draft, created = await self.repository.create(
             request_id=data.request_id, owner_id=user.id, hcp_id=data.hcp_id, target_id=data.interaction_id,
-            purpose=PURPOSE, consent_scope=CONSENT_SCOPE, consented_at=now, expires_at=now + RETENTION,
+            purpose=PURPOSE, consent_scope=scope, consented_at=now, expires_at=now + RETENTION,
             status="consented",
         )
-        if draft is None or (draft.owner_id, draft.hcp_id, draft.target_id) != (user.id, data.hcp_id, data.interaction_id):
+        if draft is None or (draft.owner_id, draft.hcp_id, draft.target_id, draft.consent_scope) != (user.id, data.hcp_id, data.interaction_id, scope):
             raise HTTPException(409, "Consent request identifier has already been used")
         if created:
-            await self.repository.audit(draft, "CONSENT", user.id, purpose=PURPOSE, scope=CONSENT_SCOPE)
+            await self.repository.audit(draft, "CONSENT", user.id, purpose=PURPOSE, scope=scope)
         await self.db.commit()
         return await self._view_for(draft, user)
 
     @staticmethod
     def _view(draft: VoiceDraft) -> VoiceDraftResponse:
         result = VoiceDraftResponse.model_validate(draft)
+        if draft.status == "approved":
+            return result.model_copy(update={"transcript": None})
         if draft.status in OPEN_STATUSES and draft.expires_at <= utcnow():
             return result.model_copy(update={
                 "status": "expired", "transcript": None, "proposal": None, "baseline": None, "review": None,
@@ -178,7 +186,7 @@ class VoiceService:
 
     @staticmethod
     def _active(draft: VoiceDraft):
-        if draft.withdrawn_at or draft.purpose != PURPOSE or draft.consent_scope != CONSENT_SCOPE:
+        if draft.withdrawn_at or draft.purpose != PURPOSE or draft.consent_scope not in (CONSENT_SCOPE, WHATSAPP_VOICE_SCOPE):
             raise HTTPException(409, "Active consent is required")
         if draft.expires_at <= utcnow():
             raise HTTPException(410, "Voice draft expired. Register new consent to continue.")
@@ -363,7 +371,9 @@ class VoiceService:
         draft.status = "approved"
         draft.approved_at = utcnow()
         draft.approved_by = user.id
+        followup_transcript = draft.transcript if draft.consent_scope == WHATSAPP_VOICE_SCOPE else None
         _purge(draft)
+        draft.transcript = followup_transcript
         await self.repository.audit(
             draft, "APPROVE", user.id, interaction_id=interaction.id, followup_ids=result.followup_ids,
             fields=sorted(fields), detail_fields=sorted(changed_details),

@@ -64,9 +64,22 @@ Set a server-side `GROQ_API_KEY` and `GROQ_MODEL` for the client environment. Ap
 if the client needs a different model or draft-body language. The template flow
 is available with AI drafting disabled.
 
-The endpoint sends bounded summary text, outcomes and product names from the latest
-accessible interaction to Groq. The operator reviews the draft before requesting a
-link. Activity logging retains metadata and a fingerprint without draft text.
+The endpoint sends fixed follow-up topic labels and currently approved product
+names from the latest accessible interaction to Groq. The backend derives topics
+locally from the summary and outcomes. Raw text, transcripts, recipient and
+sender contact information are excluded from the draft request. For unrecognized
+topics, a general follow-up is generated. Keep personal or confidential data out
+of product names. The operator reviews the draft before requesting a link.
+Operators may explicitly opt into detailed AI context from the WhatsApp panel
+when authorized to share these data with the AI provider. This mode adds the
+HCP name, original saved summary (up to 6,000 characters), outcomes and notes
+(up to 3,000 characters each), and an eligible voice transcript (up to 8,000
+characters). The optional voice follow-up consent at recording registration
+permits use of that recording's approved transcript by its owner until the
+original 24-hour expiry or consent withdrawal. Approved recordings with the
+standard consent scope purge their transcripts as before. Expired or withdrawn
+transcripts cannot be used for WhatsApp drafting.
+Activity logging retains metadata and a fingerprint without draft text.
 
 Draft caps apply across replicas sharing PostgreSQL. Start with one summary worker
 and use `SUMMARY_WORKER_MIN_INTERVAL_SECONDS` to pace background calls. Draft calls

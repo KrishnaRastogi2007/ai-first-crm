@@ -8,6 +8,7 @@ const root = "interactions/voice-drafts";
 
 export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, user, onBusyChange }) {
   const [consent, setConsent] = useState(false);
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [draft, setDraft] = useState(null);
   const [recent, setRecent] = useState([]);
   const [file, set] = useState(null);
@@ -169,6 +170,7 @@ export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, use
       hcp_id: hcpId,
       interaction_id: record?.id,
       consent_confirmed: true,
+      whatsapp_followup_consent: whatsappConsent,
     }));
     info("Consent recorded. Record a meeting or choose a file.");
   }
@@ -218,6 +220,7 @@ export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, use
     setDraft(null);
     set(null);
     setConsent(false);
+    setWhatsappConsent(false);
     requestId.current = null;
     setRecent(await api(query));
   }
@@ -248,6 +251,14 @@ export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, use
             <input type="checkbox" checked={consent} disabled={busy}
               onChange={(event) => setConsent(event.target.checked)} />
             The HCP agreed to being recorded and to having the audio sent for transcription.
+          </label>
+          <label className="voice-check">
+            <input type="checkbox" checked={whatsappConsent} disabled={!consent || busy}
+              onChange={(event) => {
+                setWhatsappConsent(event.target.checked);
+                requestId.current = null;
+              }} />
+            The HCP also authorizes use of this transcript for AI WhatsApp follow-up drafting within 24 hours.
           </label>
           <button type="button" disabled={!consent || busy} onClick={() => run(register, "Registering consent…")}>
             Confirm doctor consent

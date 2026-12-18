@@ -324,7 +324,9 @@ async def test_crm_write_and_audit(monkeypatch):
             assert (await client.get(f"hcps/{hid}")).json()["assigned_to_name"] == rep.name
             assert any(row["id"] == hid and row["assigned_to_name"] == rep.name
                        for row in (await client.get("hcps")).json()["items"])
-            data = {"hcp_id": hid, "subject": "Follow-up visit", "interaction_type": "Meeting"}
+            sensitive_outcome = "Brochure discussion. Patient Maya Example, email maya.private@example.org, ID MRN778812."
+            data = {"hcp_id": hid, "subject": "Follow-up visit", "interaction_type": "Meeting",
+                    "details": {"outcomes": sensitive_outcome}}
             assert (await client.post("interactions", json={**data, "notes": "x" * 64001})).status_code == 422
             key = {"Idempotency-Key": str(uuid4())}
             assert (await client.post("interactions", json={**data, "product_ids": [True]})).status_code == 422
@@ -350,11 +352,20 @@ async def test_crm_write_and_audit(monkeypatch):
                 no_context = await client.post(draft_path, headers=forged_tool_headers)
                 assert no_context.status_code == 422
                 generator.assert_not_awaited()
-                draft_response = await client.post(draft_path)
+                options = (await client.get(wa + "/options")).json()
+                assert "French" in options["draft_languages"]
+                assert (await client.post(draft_path, json={"language": "Unknown language"})).status_code == 422
+                generator.assert_not_awaited()
+                draft_response = await client.post(draft_path, json={"language": "French"})
                 assert draft_response.status_code == 200, draft_response.text
                 prompt = generator.await_args.args[0]
+                assert '"language": "French"' in prompt
+                assert draft_response.json()["message"].startswith("Bonjour ")
                 assert "Revised catalog item" in prompt
-                assert "987654" not in prompt
+                assert "educational materials" in prompt
+                for private_value in ("Maya Example", "maya.private@example.org", "MRN778812", "987654"):
+                    assert private_value not in prompt
+                assert (await client.get(f"interactions/{iid}")).json()["details"]["outcomes"] == sensitive_outcome
                 draft = draft_response.json()
                 draft_payload = {
                     "recipient_token": draft["recipient_token"],
