@@ -312,6 +312,10 @@ async def test_crm_write_and_audit(monkeypatch):
             assert (await client.post(wa + "/templates", json={**template_data, "body": "{{invalid}}"})).status_code == 422
             new_template = (await client.post(wa + "/templates", json=template_data)).json()["id"]
             new_preview = (await client.get(wa_record + "/preview", params={"template_id": new_template})).json()
+            historical = await client.post(wa_record + "/open", json={
+                "template_id": new_template, "fingerprint": new_preview["fingerprint"], "request_id": str(uuid4()),
+            })
+            assert historical.status_code == 200, historical.text
             updated = {**template_data, "version": 1, "body": "Welcome {{hcp_name}}"}
             template_url = wa + f"/templates/{new_template}"
             assert (await client.put(template_url, json=updated)).status_code == 200
@@ -320,6 +324,12 @@ async def test_crm_write_and_audit(monkeypatch):
             assert (await client.post(wa_record + "/open", json=stale)).status_code == 409
             assert (await client.put(template_url, json={**updated, "version": 2, "active": False})).status_code == 200
             assert (await client.get(wa_record + "/preview", params={"template_id": new_template})).status_code == 404
+            assert (await client.delete(template_url, params={"version": 3}, headers=forged_tool_headers)).status_code == 403
+            assert (await client.delete(template_url, params={"version": 2})).status_code == 409
+            assert (await client.delete(template_url, params={"version": 3})).status_code == 204
+            assert new_template not in [item["id"] for item in (await client.get(wa + "/templates")).json()]
+            assert (await client.put(template_url, json={**updated, "version": 4})).status_code == 409
+            assert any(row["template_id"] == new_template for row in (await client.get(wa_record + "/activities")).json())
             assert assigned.json()["assigned_to_name"] == rep.name
             assert (await client.get(f"hcps/{hid}")).json()["assigned_to_name"] == rep.name
             assert any(row["id"] == hid and row["assigned_to_name"] == rep.name

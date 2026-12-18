@@ -2,9 +2,9 @@ import React, { useRef, useState } from "react";
 
 const basicFields = { hcp_name: "Doctor name", rep_name: "Sender name" };
 
-export default function TemplateEditor({ template, save, fields = basicFields }) {
-  const [editing, edit] = useState(false);
-  const [body, setBody] = useState("");
+export default function TemplateEditor({ template, save, cancel, fields = basicFields }) {
+  const editing = Boolean(template);
+  const [body, setBody] = useState(template?.body ?? "");
   const textarea = useRef(null);
 
   function insertField(field) {
@@ -22,11 +22,6 @@ export default function TemplateEditor({ template, save, fields = basicFields })
   }
 
   return <>
-    <label><input type="checkbox" checked={editing} disabled={!template}
-      onChange={e => {
-        edit(e.target.checked);
-        setBody(e.target.checked ? template.body : "");
-      }} /> Edit selected template</label>
     <form key={String(editing)} onSubmit={e => {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
@@ -47,7 +42,10 @@ export default function TemplateEditor({ template, save, fields = basicFields })
         </div>
       </div>
       <label><input name="active" type="checkbox" defaultChecked={!editing || template.active} /> Active</label>
-      <button className="whatsapp-primary" disabled={!body.trim()}>{editing ? "Save changes" : "Create template"}</button>
+      <div className="whatsapp-actions">
+        <button className="whatsapp-primary" disabled={!body.trim()}>{editing ? "Save changes" : "Create template"}</button>
+        <button type="button" onClick={cancel}>Cancel</button>
+      </div>
     </form>
   </>;
 }

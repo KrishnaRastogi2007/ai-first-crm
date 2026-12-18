@@ -98,6 +98,15 @@ class WhatsAppService:
         await self.repository.commit()
         return {"version": version}
 
+    async def delete(self, key, version, user):
+        deleted = await self.repository.delete_template(key, version)
+        if deleted is None:
+            raise HTTPException(409, "Template changed or already deleted. Refresh the list.")
+        await self.repository.audit_change(
+            user.id, "whatsapp_templates", key, "DELETE", {"deleted": False}, {"deleted": True},
+        )
+        await self.repository.commit()
+
     async def prepare(self, user, hcp_id, template_id, product_id=None, product_version=None):
         row = await self.repository.get_chat_context(
             {
@@ -156,8 +165,14 @@ class WhatsAppService:
         ).hexdigest()
         return row["name"], phone, token
 
+    async def draft_sources(self, hcp_id, user):
+        await self._recipient(hcp_id, user)
+        return await self.repository.draft_sources(
+            hcp_id, None if user.role in GLOBAL_HCP_ROLES else user.id,
+        )
+
     async def draft(self, hcp_id, user, language=None, *, detailed_context=False,
-                    product_id=None, product_version=None):
+                    product_id=None, product_version=None, interaction_id=None):
         if not settings.WHATSAPP_AI_ENABLED:
             raise HTTPException(404, "AI drafting is disabled")
         language = language or settings.WHATSAPP_AI_LANGUAGE
@@ -171,8 +186,10 @@ class WhatsAppService:
         if not hmac.compare_digest(token, latest_token):
             raise HTTPException(409, "Recipient changed. Generate a fresh draft.")
         interaction = await self.repository.latest_interaction(
-            hcp_id, None if user.role in GLOBAL_HCP_ROLES else user.id,
+            hcp_id, None if user.role in GLOBAL_HCP_ROLES else user.id, interaction_id,
         )
+        if interaction_id is not None and interaction is None:
+            raise HTTPException(404, "Selected interaction is no longer available.")
         summary = (interaction["meeting_summary"] or "") if interaction else ""
         outcomes = (interaction["outcomes"] or "") if interaction else ""
         notes = (interaction["notes"] or "") if interaction else ""
@@ -212,7 +229,12 @@ class WhatsAppService:
         salutation = f"{greeting} {name}" if greeting else name
         return {"phone": current_phone, "message": f"{salutation},\n\n{body}\n\n{user.name}",
                 "recipient_token": token, "voice_transcript_included": bool(transcript),
-                "has_prior_interaction": interaction is not None}
+                "has_prior_interaction": interaction is not None,
+                "interaction_id": interaction["id"] if interaction else None,
+                "context_fields": [
+                    field for field in ("hcp_name", "summary", "outcomes", "notes", "voice_transcript", "products")
+                    if context.get(field)
+                ]}
 
     async def open_draft(self, hcp_id, data: OpenDraft, user):
         if not settings.WHATSAPP_AI_ENABLED:

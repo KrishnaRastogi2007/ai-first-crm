@@ -48,7 +48,7 @@ class WhatsAppRepository:
 
 
     async def list_templates(self, include_inactive):
-        query = select(WhatsAppTemplate).order_by(
+        query = select(WhatsAppTemplate).where(WhatsAppTemplate.deleted_at.is_(None)).order_by(
             WhatsAppTemplate.name, WhatsAppTemplate.id
         )
         if not include_inactive:
@@ -65,8 +65,16 @@ class WhatsAppRepository:
     async def update_template(self, params: dict):
         return await self.db.scalar(
             text("""UPDATE whatsapp_templates SET name=:name,body=:body,
-        active=:active,version=version+1 WHERE id=:key AND version=:version RETURNING version"""),
+        active=:active,version=version+1 WHERE id=:key AND version=:version
+        AND deleted_at IS NULL RETURNING version"""),
             params,
+        )
+
+    async def delete_template(self, key, version):
+        return await self.db.scalar(
+            text("""UPDATE whatsapp_templates SET active=false,deleted_at=now(),version=version+1
+            WHERE id=:key AND version=:version AND deleted_at IS NULL RETURNING id"""),
+            {"key": key, "version": version},
         )
 
     async def get_chat_context(self, params: dict):
@@ -78,7 +86,8 @@ class WhatsAppRepository:
                   WHERE hs.hcp_id=h.id), h.specialty) AS hcp_specializations,
         (SELECT name FROM users WHERE id=h.assigned_to) AS assigned_rep_name
         FROM hcps h CROSS JOIN whatsapp_templates t WHERE h.id=:hcp AND t.id=:template
-        AND t.active AND (:all_hcps OR h.assigned_to=:actor) FOR SHARE OF h,t"""),
+        AND t.active AND t.deleted_at IS NULL
+        AND (:all_hcps OR h.assigned_to=:actor) FOR SHARE OF h,t"""),
             params,
         )
         return result.mappings().first()
@@ -91,7 +100,19 @@ class WhatsAppRepository:
             statement = statement.with_for_update(read=True, of=HCP)
         return (await self.db.execute(statement)).mappings().first()
 
-    async def latest_interaction(self, hcp_id: int, author_id: int | None):
+    def interaction_scope(self, hcp_id: int, author_id: int | None):
+        filters = [Interaction.hcp_id == hcp_id, Interaction.request_key.like("whatsapp:%").is_not(True)]
+        if author_id is not None:
+            filters.append(Interaction.user_id == author_id)
+        return filters
+
+    async def draft_sources(self, hcp_id: int, author_id: int | None):
+        statement = select(Interaction.id, Interaction.subject, Interaction.interaction_date).where(
+            *self.interaction_scope(hcp_id, author_id),
+        ).order_by(Interaction.interaction_date.desc(), Interaction.id.desc()).limit(30)
+        return (await self.db.execute(statement)).mappings().all()
+
+    async def latest_interaction(self, hcp_id: int, author_id: int | None, interaction_id: int | None = None):
         statement = select(
             Interaction.id,
             Interaction.interaction_date,
@@ -99,9 +120,9 @@ class WhatsAppRepository:
             Interaction.meeting_summary,
             Interaction.discussed_products,
             Interaction.details["outcomes"].as_string().label("outcomes"),
-        ).where(Interaction.hcp_id == hcp_id, Interaction.request_key.like("whatsapp:%").is_not(True))
-        if author_id is not None:
-            statement = statement.where(Interaction.user_id == author_id)
+        ).where(*self.interaction_scope(hcp_id, author_id))
+        if interaction_id is not None:
+            statement = statement.where(Interaction.id == interaction_id)
         statement = statement.order_by(Interaction.interaction_date.desc(), Interaction.id.desc()).limit(1)
         return (await self.db.execute(statement)).mappings().first()
 

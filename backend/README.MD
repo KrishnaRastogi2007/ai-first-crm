@@ -86,6 +86,12 @@ the WhatsApp options endpoint. Preview and open re-render using accessible CRM
 records, the selected approved brochure and pending follow-up dates in UTC.
 Templates that require missing data return a validation error. A brochure URL
 inserted via its placeholder is not automatically appended a second time.
+Deleted templates are archived with their original IDs and excluded from future
+selection. Existing communication activity records keep their template references.
+Detailed AI drafting allows selecting a recent accessible interaction explicitly
+and uses a dedicated prompt focused on recorded facts and follow-up actions.
+The draft response identifies the source interaction and which context fields
+were supplied. Apply the template archive migration before deploying this version.
 Activity logging retains metadata and a fingerprint without draft text.
 
 Draft caps apply across replicas sharing PostgreSQL. Start with one summary worker

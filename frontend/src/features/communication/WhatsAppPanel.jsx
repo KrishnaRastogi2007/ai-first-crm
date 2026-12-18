@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import WhatsAppActivity from "./WhatsAppActivity";
 import SendConfirmation from "./SendConfirmation";
-import TemplateEditor from "./TemplateEditor";
+import TemplateManager from "./TemplateManager";
 import { api, write } from "../../app/api";
 
 import "./WhatsAppPanel.css";
@@ -30,13 +30,18 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
   const [languages, setLanguages] = useState([]);
   const [language, setLanguage] = useState("");
   const [detailedContext, setDetailedContext] = useState(false);
+  const [sources, setSources] = useState([]);
+  const [sourceId, setSourceId] = useState("");
+  const [sourceError, setSourceError] = useState("");
+  const [sourceLoading, setSourceLoading] = useState(false);
   const [draft, setDraft] = useState(null);
   const [preview, setPreview] = useState(null);
   const [feedback, setFeedback] = useState("");
   const [error, report] = useState("");
   const [busy, setBusy] = useState(false);
   const [reload, refresh] = useState(0);
-  const template = templates.find(item => String(item.id) === selected);
+  const activeTemplates = templates.filter(item => item.active);
+  const template = activeTemplates.find(item => String(item.id) === selected);
   useEffect(() => {
     setLoading(true);
     setAiEnabled(null);
@@ -59,18 +64,41 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
       setBrochures(products);
       setHistory(activities);
       setTemplates(items);
-      select(previous => items.some(t => String(t.id) === previous) ? previous : String(items[0]?.id ?? ""));
+      const active = items.filter(t => t.active);
+      select(previous => active.some(t => String(t.id) === previous) ? previous : String(active[0]?.id ?? ""));
     }).catch(e => { if (!controller.signal.aborted) report(e.message); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [reload, hcpId]);
+
+  useEffect(() => {
+    if (!detailedContext) return;
+    const controller = new AbortController();
+    setSourceLoading(true);
+    setSourceError("");
+    api(base + "/hcps/" + hcpId + "/draft-sources", { signal: controller.signal })
+      .then(items => {
+        if (controller.signal.aborted) return;
+        setSources(items);
+        setSourceId(previous => items.some(item => String(item.id) === previous) ? previous : "");
+      })
+      .catch(e => {
+        if (controller.signal.aborted) return;
+        setSourceError(e.message);
+        setSources([]);
+        setSourceId("");
+      })
+      .finally(() => { if (!controller.signal.aborted) setSourceLoading(false); });
+    return () => controller.abort();
+  }, [detailedContext, hcpId, reload]);
 
   async function run(action) {
     setBusy(true);
     setFeedback("");
     report("");
-    try { await action(); } catch (e) {
+    try { await action(); return true; } catch (e) {
       if ([403, 404, 409].includes(e.status)) { setPreview(null); setDraft(null); }
       report(e.message);
+      return false;
     }
     finally { setBusy(false); }
   }
@@ -98,7 +126,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
       {!loading && !error && !templates.some(item => item.active) && <p>No active templates available.</p>}
       <div className="whatsapp-fields">
         <label>Template<select value={selected} onChange={e => { select(e.target.value); setPreview(null); }}>
-          {templates.map(t => <option key={t.id} value={t.id}>{t.name}{t.active ? "" : " (inactive)"}</option>)}
+          {activeTemplates.map(t => <option key={t.id} value={t.id}>{t.name} (ID {t.id})</option>)}
         </select></label>
         <label>Product brochure (optional)
           <select value={productId} onChange={e => {
@@ -111,32 +139,51 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
           </select>
         </label>
       </div>
-      {aiEnabled && languages.length > 0 && <label>
-        AI draft language
-        <select value={language} onChange={e => {
-          setLanguage(e.target.value);
-          setDraft(null);
-        }}>
-          {languages.map(name => <option key={name} value={name}>{name}</option>)}
-        </select>
-      </label>}
-      {aiEnabled && <label>
-        <input type="checkbox" checked={detailedContext} onChange={e => {
-          setDetailedContext(e.target.checked);
-          setDraft(null);
-        }} />
-        Include doctor name, meeting summary, notes and consented voice transcript. This may contain patient information. Only select if authorized to share it with the AI provider.
-      </label>}
+      {aiEnabled && <div className="whatsapp-ai-settings">
+        <h3>AI draft settings</h3>
+        {languages.length > 0 && <label>
+          AI draft language
+          <select value={language} onChange={e => {
+            setLanguage(e.target.value);
+            setDraft(null);
+          }}>
+            {languages.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>}
+        <label className="whatsapp-context-choice">
+          <input type="checkbox" checked={detailedContext} onChange={e => {
+            setDetailedContext(e.target.checked);
+            setDraft(null);
+          }} />
+          <span><strong>Include detailed interaction context</strong>
+            <small>Doctor name, meeting summary, notes, outcomes and consented voice transcript. Select only if authorized to share this information with the AI provider.</small>
+          </span>
+        </label>
+        {detailedContext && <label>Interaction to use
+          <select value={sourceId} disabled={sourceLoading} onChange={e => {
+            setSourceId(e.target.value);
+            setDraft(null);
+          }}>
+            <option value="">Latest accessible interaction</option>
+            {sources.map(source => <option key={source.id} value={source.id}>
+              ID {source.id} · {source.subject} · {new Date(source.interaction_date).toLocaleDateString()}
+            </option>)}
+          </select>
+          {sourceLoading && <small role="status">Loading interaction history...</small>}
+          {sourceError && <small role="status">Could not load the list. Latest interaction will be used.</small>}
+        </label>}
+      </div>}
       <div className="whatsapp-actions">
-        <button type="button" className="whatsapp-primary" disabled={!template?.active} onClick={() => run(async () => {
+        <button type="button" className="whatsapp-row-action" disabled={!template?.active} onClick={() => run(async () => {
           setDraft(null);
           setPreview(null);
           const result = await api(path + "/preview?" + new URLSearchParams({ template_id: selected, ...selection }));
           setPreview({ ...result, request_id: crypto.randomUUID() });
         })}>Preview message</button>
-        <button type="button" disabled={aiEnabled !== true} onClick={() => run(async () => {
+        <button type="button" className="whatsapp-primary whatsapp-ai-button" disabled={aiEnabled !== true || (detailedContext && sourceLoading)} onClick={() => run(async () => {
           const result = await write(path + "/draft", {
             ...(language ? { language } : {}), detailed_context: detailedContext, ...selection,
+            ...(detailedContext && sourceId ? { interaction_id: Number(sourceId) } : {}),
           });
           setPreview(null);
           setDraft({ ...result, request_id: crypto.randomUUID() });
@@ -152,9 +199,13 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
       {busy && <p role="status">Working...</p>}
       {draft && <div className="whatsapp-preview">
         {draft.has_prior_interaction === false && <p role="status">General introduction drafted because no accessible prior interaction was found.</p>}
+        {draft.interaction_id && <p className="whatsapp-context-meta">Source interaction ID {draft.interaction_id}
+          {draft.context_fields?.length > 0 && <> · Context used: {draft.context_fields.map(field => field.replaceAll("_", " ")).join(", ")}</>}
+        </p>}
         {detailedContext && <p role="status">{draft.voice_transcript_included
           ? "Consented voice transcript included in AI context."
           : "No eligible voice transcript available. Used saved meeting details."}</p>}
+        <h3>AI-generated message</h3>
         <strong>To {draft.phone}</strong>
         <label>Review and edit your AI draft
           <textarea rows={6} maxLength={1500} value={draft.message}
@@ -185,16 +236,18 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
     </div>}
     {feedback && <p className="whatsapp-feedback" role="status">{feedback}</p>}
     <WhatsAppActivity history={history} disabled={busy || loading} onConfirm={setPending} />
-    {admin && <details className="whatsapp-section">
-      <summary>Manage templates</summary>
-      <fieldset className="whatsapp-template-editor" disabled={busy || loading}>
-        <TemplateEditor key={selected + "-" + reload} template={template} fields={templateFields} save={(body, edit) => run(async () => {
-          const saved = await write(base + "/templates" + (edit ? "/" + selected : ""), body, edit ? "PUT" : "POST");
-          if (saved.id) select(String(saved.id));
-          refresh(n => n + 1);
-        })} />
-      </fieldset>
-    </details>}
+    {admin && <TemplateManager templates={templates} fields={templateFields} disabled={busy || loading}
+      save={(body, id) => run(async () => {
+        const saved = await write(base + "/templates" + (id ? "/" + id : ""), body, id ? "PUT" : "POST");
+        if (saved.id) select(String(saved.id));
+        setFeedback(id ? "Template updated." : "Template created.");
+        refresh(n => n + 1);
+      })}
+      remove={template => run(async () => {
+        await api(base + "/templates/" + template.id + "?version=" + template.version, { method: "DELETE" });
+        setFeedback("Template deleted. Previous activity history is retained.");
+        refresh(n => n + 1);
+      })} />}
     {pending && <SendConfirmation key={pending} onConfirm={async (sent, reminder) => {
       await write(path + "/activities/" + pending + "/confirm", { sent, create_followup: reminder });
       setPending(null);

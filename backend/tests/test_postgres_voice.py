@@ -271,6 +271,16 @@ async def test_whatsapp_detailed_context_uses_consented_voice(voice, monkeypatch
     assert payload["summary"] == "Discussed brochure with the doctor"
     assert payload["notes"] == "Patient example identifier MRN1234"
     assert payload["voice_transcript"] == TRANSCRIPT
+    assert generator.await_args.args[1] == drafting.DETAILED_PROMPT
+    source_id = approved.json()["interaction_id"]
+    assert response.json()["interaction_id"] == source_id
+    assert "voice_transcript" in response.json()["context_fields"]
+    sources = await client.get(url.replace("/draft", "/draft-sources"), headers=rep)
+    assert sources.status_code == 200
+    assert source_id in [row["id"] for row in sources.json()]
+    assert (await client.post(url, headers=rep, json={"detailed_context": True, "interaction_id": 2147483647})).status_code == 404
+    chosen = await client.post(url, headers=rep, json={"detailed_context": True, "interaction_id": source_id})
+    assert chosen.status_code == 200 and chosen.json()["voice_transcript_included"]
     assert "987654" not in generator.await_args.args[0]
     audit = (await client.get("audit?action=READ", headers=admin)).json()
     assert any(event["record_id"] == approved.json()["interaction_id"]

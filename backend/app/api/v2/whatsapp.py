@@ -1,6 +1,6 @@
 """Manage CRM templates and prepare authorized WhatsApp click-to-chat links."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.core.config import settings
 from app.core.dependencies import require_roles
@@ -42,6 +42,12 @@ async def update(
     service: WhatsAppService = Depends(get_service),
 ):
     return await service.update(key, data, user)
+
+
+@router.delete("/templates/{key}", status_code=204)
+async def delete(key: RecordId, version: int = Query(gt=0), user=Depends(admin),
+                 service: WhatsAppService = Depends(get_service)):
+    await service.delete(key, version, user)
 
 
 @router.get("/hcps/{hcp_id}/activities")
@@ -103,7 +109,14 @@ async def create_draft(hcp_id: RecordId, data: DraftRequest | None = None, user=
         detailed_context=data.detailed_context if data else False,
         product_id=data.product_id if data else None,
         product_version=data.product_version if data else None,
+        interaction_id=data.interaction_id if data else None,
     )
+
+
+@router.get("/hcps/{hcp_id}/draft-sources")
+async def draft_sources(hcp_id: RecordId, user=Depends(operator),
+                        service: WhatsAppService = Depends(get_service)):
+    return await service.draft_sources(hcp_id, user)
 
 
 @router.post("/hcps/{hcp_id}/draft/open")

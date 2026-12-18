@@ -16,6 +16,7 @@ class WhatsAppTemplate(Base):
     body: Mapped[str] = mapped_column(String(1500))
     active: Mapped[bool] = mapped_column(server_default=text("true"))
     version: Mapped[int] = mapped_column(server_default=text("1"))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class CommunicationActivity(Base):
