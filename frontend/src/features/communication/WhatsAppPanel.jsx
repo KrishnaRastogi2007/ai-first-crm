@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import WhatsAppActivity from "./WhatsAppActivity";
 import SendConfirmation from "./SendConfirmation";
 import TemplateManager from "./TemplateManager";
+import { saveTemplate, deleteTemplate } from "./templateApi";
 import { api, write } from "../../app/api";
 
 import "./WhatsAppPanel.css";
@@ -238,13 +239,13 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
     <WhatsAppActivity history={history} disabled={busy || loading} onConfirm={setPending} />
     {admin && <TemplateManager templates={templates} fields={templateFields} disabled={busy || loading}
       save={(body, id) => run(async () => {
-        const saved = await write(base + "/templates" + (id ? "/" + id : ""), body, id ? "PUT" : "POST");
+        const saved = await saveTemplate(body, id);
         if (saved.id) select(String(saved.id));
         setFeedback(id ? "Template updated." : "Template created.");
         refresh(n => n + 1);
       })}
       remove={template => run(async () => {
-        await api(base + "/templates/" + template.id + "?version=" + template.version, { method: "DELETE" });
+        await deleteTemplate(template);
         setFeedback("Template deleted. Previous activity history is retained.");
         refresh(n => n + 1);
       })} />}

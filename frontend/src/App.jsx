@@ -4,6 +4,7 @@ import {
   ContactRound,
   CalendarCheck,
   MessagesSquare,
+  MessageSquareText,
   Users,
   Mail,
   ShieldCheck,
@@ -17,6 +18,7 @@ import Workspace from "./pages/Workspace";
 import ChatPanel from "./components/ai/ChatPanel";
 import Products from "./features/compliance/Products";
 import MailDelivery from "./features/mail/MailDelivery";
+import WhatsAppTemplates from "./features/communication/WhatsAppTemplates";
 import Account from "./features/account/Account";
 import ChatHistory from "./features/account/ChatHistory";
 import AccountSettings from "./features/account/AccountSettings";
@@ -30,6 +32,7 @@ const sections = [
   ["users", "Users", Users],
   ["audit", "Audit History", ShieldCheck],
   ["products", "Products", NotebookPen],
+  ["whatsapp-templates", "WhatsApp Templates", MessageSquareText],
   ["mail", "Mail Delivery", Mail],
   ["account", "My Account", CircleUser],
 ];
@@ -60,7 +63,7 @@ function Shell({ user }) {
       id === "account" ||
       (user.role === "compliance_officer" && ["audit", "hcps", "interactions", "followups", "users", "products", "mail"].includes(id)) ||
       (user.role !== "compliance_officer" &&
-        (!["audit", "mail"].includes(id) || user.role === "admin") &&
+        (!["audit", "mail", "whatsapp-templates"].includes(id) || user.role === "admin") &&
         (id !== "users" || ["admin", "sales_manager"].includes(user.role))),
   );
   const title = allowed.find(([id]) => id === activePage)[1];
@@ -121,6 +124,8 @@ function Shell({ user }) {
             <Products role={user.role} />
           ) : activePage === "mail" ? (
             <MailDelivery remindersOnly={user.role === "compliance_officer"} />
+          ) : activePage === "whatsapp-templates" && user.role === "admin" ? (
+            <WhatsAppTemplates />
           ) : activePage === "chat" ? (
             <ChatPanel />
           ) : (

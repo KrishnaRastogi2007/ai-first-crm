@@ -79,6 +79,18 @@ dialog.whatsapp-dialog[open] {
 .whatsapp-section summary { cursor: pointer; font-weight: 700; }
 .whatsapp-panel .whatsapp-template-editor { margin-top: .75rem; padding: 0; border: 0; }
 .whatsapp-template-editor form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.whatsapp-templates-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.whatsapp-templates-header h1 { margin: 0; }
+.whatsapp-templates-header p { margin: .35rem 0 0; color: #465b50; }
+.whatsapp-templates-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: .75rem; }
+.whatsapp-templates-counts > div { display: grid; gap: .2rem; border: 1px solid #cbdad3; background: #fff; padding: 1rem; border-radius: .65rem; }
+.whatsapp-templates-counts strong { color: #075e43; font-size: 1.5rem; }
+.whatsapp-templates-counts span { color: #465b50; font-size: .9rem; }
+.whatsapp-template-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: .75rem; }
+.whatsapp-template-filters label { display: grid; gap: .35rem; font-weight: 600; }
+.whatsapp-template-filters input, .whatsapp-template-filters select { width: 100%; box-sizing: border-box; }
+.whatsapp-templates-page .whatsapp-template-editor { margin-top: 0; }
+.whatsapp-templates-page .whatsapp-template-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .whatsapp-preview {
   padding: .85rem;
   background: #ecf8f0;
