@@ -350,10 +350,14 @@ async def test_crm_write_and_audit(monkeypatch):
                 blocked = await client.post(draft_path, headers=compliance_headers)
                 assert blocked.status_code == 403
                 no_context = await client.post(draft_path, headers=forged_tool_headers)
-                assert no_context.status_code == 422
-                generator.assert_not_awaited()
+                assert no_context.status_code == 200, no_context.text
+                assert no_context.json()["has_prior_interaction"] is False
+                assert '"has_prior_interaction": false' in generator.await_args.args[0]
+                assert "Revised catalog item" not in generator.await_args.args[0]
+                generator.reset_mock()
                 options = (await client.get(wa + "/options")).json()
                 assert "French" in options["draft_languages"]
+                assert "brochure_url" in options["template_fields"]
                 assert (await client.post(draft_path, json={"language": "Unknown language"})).status_code == 422
                 generator.assert_not_awaited()
                 draft_response = await client.post(draft_path, json={"language": "French"})
@@ -537,6 +541,18 @@ async def test_crm_write_and_audit(monkeypatch):
                        and event["record_id"] == iid for event in events.json())
             brochure = next(row for row in (await client.get(wa + "/brochures")).json() if row["id"] == product_id)
             selection = {"product_id": product_id, "product_version": brochure["version"]}
+            enriched = await client.post(wa + "/templates", json={
+                "name": "Product template", "body": "{{hcp_name}} | {{hcp_specializations}} | {{assigned_rep_name}} | {{product_name}} | {{brochure_url}} | {{last_interaction_date}}",
+            })
+            assert enriched.status_code == 201, enriched.text
+            enriched_params = {"template_id": enriched.json()["id"]}
+            assert (await client.get(wa_record + "/preview", params=enriched_params)).status_code == 422
+            enriched_preview = await client.get(wa_record + "/preview", params={**enriched_params, **selection})
+            assert enriched_preview.status_code == 200, enriched_preview.text
+            rendered = enriched_preview.json()["message"]
+            assert rep.name in rendered and brochure["name"] in rendered
+            assert rendered.count(brochure["brochure_url"]) == 1
+            assert "{{" not in rendered
             prepared = (await client.get(wa_record + "/preview", params={**params, **selection}, headers=manager_headers)).json()
             assert prepared["message"].endswith(brochure["brochure_url"])
             share = {**intent, **selection, "fingerprint": prepared["fingerprint"], "request_id": str(uuid4())}

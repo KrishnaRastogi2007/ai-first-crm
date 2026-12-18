@@ -71,7 +71,12 @@ class WhatsAppRepository:
 
     async def get_chat_context(self, params: dict):
         result = await self.db.execute(
-            text("""SELECT h.id AS hcp_id,t.id,t.body,t.version,h.name AS hcp_name,h.phone,h.assigned_to
+            text("""SELECT h.id AS hcp_id,t.id,t.body,t.version,h.name AS hcp_name,h.phone,h.assigned_to,
+        h.organization AS hcp_organization,
+        COALESCE((SELECT string_agg(s.name, ', ' ORDER BY s.name)
+                  FROM hcp_specializations hs JOIN specializations s ON s.id=hs.specialization_id
+                  WHERE hs.hcp_id=h.id), h.specialty) AS hcp_specializations,
+        (SELECT name FROM users WHERE id=h.assigned_to) AS assigned_rep_name
         FROM hcps h CROSS JOIN whatsapp_templates t WHERE h.id=:hcp AND t.id=:template
         AND t.active AND (:all_hcps OR h.assigned_to=:actor) FOR SHARE OF h,t"""),
             params,
@@ -86,19 +91,29 @@ class WhatsAppRepository:
             statement = statement.with_for_update(read=True, of=HCP)
         return (await self.db.execute(statement)).mappings().first()
 
-    async def latest_interaction(self, hcp_id: int, author_id: int | None, *, detailed: bool = False):
+    async def latest_interaction(self, hcp_id: int, author_id: int | None):
         statement = select(
             Interaction.id,
+            Interaction.interaction_date,
+            Interaction.notes,
             Interaction.meeting_summary,
             Interaction.discussed_products,
             Interaction.details["outcomes"].as_string().label("outcomes"),
         ).where(Interaction.hcp_id == hcp_id, Interaction.request_key.like("whatsapp:%").is_not(True))
-        if detailed:
-            statement = statement.add_columns(Interaction.notes)
         if author_id is not None:
             statement = statement.where(Interaction.user_id == author_id)
         statement = statement.order_by(Interaction.interaction_date.desc(), Interaction.id.desc()).limit(1)
         return (await self.db.execute(statement)).mappings().first()
+
+    async def next_followup(self, hcp_id: int, owner_id: int | None):
+        statement = select(FollowUp.due_date).join(Interaction, Interaction.id == FollowUp.interaction_id).where(
+            Interaction.hcp_id == hcp_id,
+            FollowUp.status.in_(("pending", "in_progress")),
+            FollowUp.due_date >= func.now(),
+        )
+        if owner_id is not None:
+            statement = statement.where(FollowUp.assigned_to == owner_id, Interaction.user_id == owner_id)
+        return await self.db.scalar(statement.order_by(FollowUp.due_date, FollowUp.id).limit(1))
 
     async def consented_transcript(self, hcp_id: int, interaction_id: int, owner_id: int):
         statement = select(VoiceDraft.transcript).where(

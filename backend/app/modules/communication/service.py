@@ -2,6 +2,7 @@
 
 import hmac
 import json
+from datetime import timezone
 from hashlib import sha256
 from urllib.parse import urlencode
 
@@ -13,7 +14,7 @@ from app.modules.communication.drafting import GREETINGS, draft_languages, gener
 from app.modules.communication.privacy import followup_topics
 from app.modules.communication.repository import WhatsAppRepository
 from app.modules.communication.schemas import EditTemplate, OpenChat, OpenDraft, Template
-from app.modules.communication.templates import normalize_phone, render
+from app.modules.communication.templates import normalize_phone, render, used_fields
 
 
 GLOBAL_HCP_ROLES = {'admin', 'sales_manager'}
@@ -26,13 +27,23 @@ class WhatsAppService:
     async def brochures(self):
         return await self.repository.brochures()
 
-    async def append_brochure(self, message, product_id, version):
+    async def selected_brochure(self, product_id, version):
         if product_id is None and version is None:
-            return message
+            return None
         product = await self.repository.brochure(product_id)
         if product is None or product["version"] != version:
             raise HTTPException(409, "Brochure changed or unavailable. Reload and select again.")
-        return f"{message}\n\n{product['name']} brochure: {product['brochure_url']}"
+        return product
+
+    async def append_brochure(self, message, product_id, version):
+        product = await self.selected_brochure(product_id, version)
+        return f"{message}\n\n{product['name']} brochure: {product['brochure_url']}" if product else message
+
+    async def approved_names(self, interaction):
+        if not interaction or not interaction["discussed_products"]:
+            return []
+        ids = list(dict.fromkeys(item["id"] for item in interaction["discussed_products"][:10]))
+        return await self.repository.approved_product_names(ids)
 
     async def confirm(self, hcp_id, activity_id, data, user):
         if not data.sent and data.create_followup:
@@ -87,7 +98,7 @@ class WhatsAppService:
         await self.repository.commit()
         return {"version": version}
 
-    async def prepare(self, user, hcp_id, template_id):
+    async def prepare(self, user, hcp_id, template_id, product_id=None, product_version=None):
         row = await self.repository.get_chat_context(
             {
                 "hcp": hcp_id,
@@ -98,7 +109,28 @@ class WhatsAppService:
         )
         if row is None:
             raise HTTPException(404, "Assigned HCP or active template unavailable")
-        return render({**row, "rep_name": user.name}), row["version"]
+        context = {**row, "rep_name": user.name}
+        fields = used_fields(row["body"])
+        owner_id = None if user.role in GLOBAL_HCP_ROLES else user.id
+        product = await self.selected_brochure(product_id, product_version)
+        if product:
+            context.update(product_name=product["name"], brochure_url=product["brochure_url"])
+        if fields & {"last_interaction_date", "discussed_products"}:
+            interaction = await self.repository.latest_interaction(hcp_id, owner_id)
+            if interaction:
+                context["last_interaction_date"] = interaction["interaction_date"].astimezone(timezone.utc).date().isoformat()
+                if "discussed_products" in fields:
+                    context["discussed_products"] = ", ".join(await self.approved_names(interaction))
+        if "next_followup_date" in fields:
+            due = await self.repository.next_followup(hcp_id, owner_id)
+            if due:
+                context["next_followup_date"] = due.astimezone(timezone.utc).date().isoformat()
+        phone, message, fingerprint = render(context)
+        if product:
+            if "brochure_url" not in fields:
+                message += f"\n\n{product['name']} brochure: {product['brochure_url']}"
+            fingerprint = sha256(f"{fingerprint}:{product_id}:{message}".encode()).hexdigest()
+        return (phone, message, fingerprint), row["version"]
 
     async def activities(self, hcp_id, user):
         return await self.repository.list_activities(
@@ -106,10 +138,7 @@ class WhatsAppService:
         )
 
     async def preview(self, hcp_id, template_id, user, product_id=None, product_version=None):
-        (phone, message, fingerprint), _ = await self.prepare(user, hcp_id, template_id)
-        message = await self.append_brochure(message, product_id, product_version)
-        if product_id:
-            fingerprint = sha256(f"{fingerprint}:{product_id}:{message}".encode()).hexdigest()
+        (phone, message, fingerprint), _ = await self.prepare(user, hcp_id, template_id, product_id, product_version)
         return {"phone": phone, "message": message, "fingerprint": fingerprint}
 
     async def _recipient(self, hcp_id, user, *, lock=False):
@@ -127,7 +156,8 @@ class WhatsAppService:
         ).hexdigest()
         return row["name"], phone, token
 
-    async def draft(self, hcp_id, user, language=None, *, detailed_context=False):
+    async def draft(self, hcp_id, user, language=None, *, detailed_context=False,
+                    product_id=None, product_version=None):
         if not settings.WHATSAPP_AI_ENABLED:
             raise HTTPException(404, "AI drafting is disabled")
         language = language or settings.WHATSAPP_AI_LANGUAGE
@@ -141,23 +171,22 @@ class WhatsAppService:
         if not hmac.compare_digest(token, latest_token):
             raise HTTPException(409, "Recipient changed. Generate a fresh draft.")
         interaction = await self.repository.latest_interaction(
-            hcp_id, None if user.role in GLOBAL_HCP_ROLES else user.id, detailed=detailed_context,
+            hcp_id, None if user.role in GLOBAL_HCP_ROLES else user.id,
         )
-        if interaction is None:
-            raise HTTPException(422, "Log an interaction before drafting a follow-up.")
-        summary = interaction["meeting_summary"] or ""
-        outcomes = interaction["outcomes"] or ""
-        products = interaction["discussed_products"] or []
-        notes = (interaction["notes"] or "") if detailed_context else ""
+        summary = (interaction["meeting_summary"] or "") if interaction else ""
+        outcomes = (interaction["outcomes"] or "") if interaction else ""
+        notes = (interaction["notes"] or "") if interaction else ""
         transcript = await self.repository.consented_transcript(
             hcp_id, interaction["id"], user.id,
-        ) if detailed_context else None
-        if not (summary.strip() or outcomes.strip() or products or notes.strip() or transcript):
-            raise HTTPException(422, "Add an outcome, discussed product or meeting summary first.")
-        product_ids = list(dict.fromkeys(item["id"] for item in products[:10]))
+        ) if detailed_context and interaction else None
+        product = await self.selected_brochure(product_id, product_version)
+        names = await self.approved_names(interaction)
+        if product and product["name"] not in names:
+            names.append(product["name"])
         context = {
-            "topics": followup_topics(summary, outcomes),
-            "products": await self.repository.approved_product_names(product_ids) if product_ids else [],
+            "has_prior_interaction": interaction is not None,
+            "topics": followup_topics(summary, f"{outcomes}\n{notes}" if interaction else ""),
+            "products": names,
         }
         if detailed_context:
             context.update({
@@ -169,7 +198,8 @@ class WhatsAppService:
             if transcript:
                 context["voice_transcript"] = transcript[:8000]
             await self.repository.audit_change(
-                user.id, "interactions", interaction["id"], "READ", {},
+                user.id, "interactions" if interaction else "hcps",
+                interaction["id"] if interaction else hcp_id, "READ", {},
                 {"event": "whatsapp_ai_context_requested", "hcp_id": hcp_id,
                  "language": language, "voice_transcript_included": bool(transcript)},
             )
@@ -181,7 +211,8 @@ class WhatsAppService:
         greeting = GREETINGS.get(language)
         salutation = f"{greeting} {name}" if greeting else name
         return {"phone": current_phone, "message": f"{salutation},\n\n{body}\n\n{user.name}",
-                "recipient_token": token, "voice_transcript_included": bool(transcript)}
+                "recipient_token": token, "voice_transcript_included": bool(transcript),
+                "has_prior_interaction": interaction is not None}
 
     async def open_draft(self, hcp_id, data: OpenDraft, user):
         if not settings.WHATSAPP_AI_ENABLED:
@@ -198,11 +229,8 @@ class WhatsAppService:
 
     async def open_chat(self, hcp_id, data: OpenChat, user):
         (phone, message, fingerprint), version = await self.prepare(
-            user, hcp_id, data.template_id
+            user, hcp_id, data.template_id, data.product_id, data.product_version
         )
-        message = await self.append_brochure(message, data.product_id, data.product_version)
-        if data.product_id:
-            fingerprint = sha256(f"{fingerprint}:{data.product_id}:{message}".encode()).hexdigest()
         if fingerprint != data.fingerprint:
             raise HTTPException(409, "Recipient or template changed. Preview again.")
         return await self._record_open(

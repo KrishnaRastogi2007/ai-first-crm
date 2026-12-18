@@ -44,6 +44,7 @@ class GroqLLMClient:
         *,
         json_object: bool = False,
         max_tokens: int | None = None,
+        reasoning_effort: str | None = None,
     ) -> str:
         """Generate a text response without blocking the event loop."""
 
@@ -64,6 +65,8 @@ class GroqLLMClient:
             options["response_format"] = {"type": "json_object"}
         if max_tokens is not None:
             options["max_tokens"] = max_tokens
+        if reasoning_effort is not None:
+            options["reasoning_effort"] = reasoning_effort
 
         try:
             response = await client.ainvoke(messages, **options)

@@ -121,3 +121,6 @@ dialog.whatsapp-confirmation[open] { width: min(28rem, 92vw); padding: 1.4rem; b
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.whatsapp-template-fields { margin: .7rem 0; padding: .75rem; background: #f5f8f6; border: 1px solid #dce6e0; border-radius: .5rem; }
+.whatsapp-template-fields p { margin: .35rem 0 .65rem; color: #465b50; font-size: .9rem; }
+.whatsapp-template-fields button { padding: .45rem .65rem; font-size: .88rem; color: #075e43; }

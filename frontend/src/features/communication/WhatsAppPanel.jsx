@@ -23,6 +23,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
   const [productId, setProductId] = useState("");
   const product = brochures.find(item => String(item.id) === productId);
   const selection = product ? { product_id: product.id, product_version: product.version } : {};
+  const [templateFields, setTemplateFields] = useState(undefined);
   const [templates, setTemplates] = useState([]);
   const [selected, select] = useState("");
   const [aiEnabled, setAiEnabled] = useState(null);
@@ -51,6 +52,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
     ]).then(([products, items, activities, options]) => {
       if (controller.signal.aborted) return;
       setAiEnabled(options?.ai_draft_enabled ?? null);
+      setTemplateFields(options?.template_fields);
       const available = options?.draft_languages ?? [];
       setLanguages(available);
       setLanguage(previous => available.includes(previous) ? previous : options?.default_language ?? "");
@@ -100,8 +102,9 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
         </select></label>
         <label>Product brochure (optional)
           <select value={productId} onChange={e => {
-            setProductId(e.target.value); setPreview(null);
-            if (draft) setDraft({ ...draft, request_id: crypto.randomUUID() });
+            setProductId(e.target.value);
+            setPreview(null);
+            setDraft(null);
           }}>
             <option value="">No brochure</option>
             {brochures.map(item => <option key={item.id} value={item.id}>{item.name} (ID {item.id})</option>)}
@@ -133,7 +136,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
         })}>Preview message</button>
         <button type="button" disabled={aiEnabled !== true} onClick={() => run(async () => {
           const result = await write(path + "/draft", {
-            ...(language ? { language } : {}), detailed_context: detailedContext,
+            ...(language ? { language } : {}), detailed_context: detailedContext, ...selection,
           });
           setPreview(null);
           setDraft({ ...result, request_id: crypto.randomUUID() });
@@ -148,6 +151,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
       </p>}
       {busy && <p role="status">Working...</p>}
       {draft && <div className="whatsapp-preview">
+        {draft.has_prior_interaction === false && <p role="status">General introduction drafted because no accessible prior interaction was found.</p>}
         {detailedContext && <p role="status">{draft.voice_transcript_included
           ? "Consented voice transcript included in AI context."
           : "No eligible voice transcript available. Used saved meeting details."}</p>}
@@ -184,7 +188,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
     {admin && <details className="whatsapp-section">
       <summary>Manage templates</summary>
       <fieldset className="whatsapp-template-editor" disabled={busy || loading}>
-        <TemplateEditor key={selected + "-" + reload} template={template} save={(body, edit) => run(async () => {
+        <TemplateEditor key={selected + "-" + reload} template={template} fields={templateFields} save={(body, edit) => run(async () => {
           const saved = await write(base + "/templates" + (edit ? "/" + selected : ""), body, edit ? "PUT" : "POST");
           if (saved.id) select(String(saved.id));
           refresh(n => n + 1);

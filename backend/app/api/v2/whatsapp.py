@@ -9,6 +9,7 @@ from app.modules.communication.drafting import draft_languages
 from app.modules.communication.repository import WhatsAppRepository
 from app.modules.communication.schemas import Confirmation, DraftRequest, EditTemplate, OpenChat, OpenDraft, RecordId, Template
 from app.modules.communication.service import WhatsAppService
+from app.modules.communication.templates import TEMPLATE_FIELDS
 
 router = APIRouter(prefix="/api/v2/whatsapp", tags=["WhatsApp"])
 operator = require_roles("admin", "sales_manager", "field_representative")
@@ -90,6 +91,7 @@ async def options(user=Depends(operator)):
         "ai_draft_enabled": settings.WHATSAPP_AI_ENABLED,
         "draft_languages": draft_languages(),
         "default_language": settings.WHATSAPP_AI_LANGUAGE,
+        "template_fields": TEMPLATE_FIELDS,
     }
 
 
@@ -99,6 +101,8 @@ async def create_draft(hcp_id: RecordId, data: DraftRequest | None = None, user=
     return await service.draft(
         hcp_id, user, data.language if data else None,
         detailed_context=data.detailed_context if data else False,
+        product_id=data.product_id if data else None,
+        product_version=data.product_version if data else None,
     )
 
 

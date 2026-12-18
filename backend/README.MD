@@ -65,8 +65,10 @@ if the client needs a different model or draft-body language. The template flow
 is available with AI drafting disabled.
 
 The endpoint sends fixed follow-up topic labels and currently approved product
-names from the latest accessible interaction to Groq. The backend derives topics
-locally from the summary and outcomes. Raw text, transcripts, recipient and
+names from the latest accessible interaction to Groq, plus the selected brochure
+product if present. The backend derives topics locally from the summary, notes
+and outcomes. An HCP without accessible interaction history can receive a general
+introduction draft. Raw text, transcripts, recipient and
 sender contact information are excluded from the draft request. For unrecognized
 topics, a general follow-up is generated. Keep personal or confidential data out
 of product names. The operator reviews the draft before requesting a link.
@@ -79,6 +81,11 @@ permits use of that recording's approved transcript by its owner until the
 original 24-hour expiry or consent withdrawal. Approved recordings with the
 standard consent scope purge their transcripts as before. Expired or withdrawn
 transcripts cannot be used for WhatsApp drafting.
+Template management is admin-only. Supported dynamic fields are returned from
+the WhatsApp options endpoint. Preview and open re-render using accessible CRM
+records, the selected approved brochure and pending follow-up dates in UTC.
+Templates that require missing data return a validation error. A brochure URL
+inserted via its placeholder is not automatically appended a second time.
 Activity logging retains metadata and a fingerprint without draft text.
 
 Draft caps apply across replicas sharing PostgreSQL. Start with one summary worker

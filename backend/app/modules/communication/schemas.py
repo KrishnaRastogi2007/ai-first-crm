@@ -40,7 +40,7 @@ class OpenChat(BrochureSelection):
 
 
 
-class DraftRequest(BaseModel):
+class DraftRequest(BrochureSelection):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     language: str | None = Field(default=None, min_length=1, max_length=50)
     detailed_context: StrictBool = False

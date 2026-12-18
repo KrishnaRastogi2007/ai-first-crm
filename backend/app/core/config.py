@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     WHATSAPP_AI_ENABLED: bool = False
     WHATSAPP_AI_MODEL: str = ""
     WHATSAPP_AI_LANGUAGE: str = Field(default="English", min_length=1, max_length=50)
-    WHATSAPP_AI_TIMEOUT_SECONDS: float = Field(default=5, gt=0, le=30)
+    WHATSAPP_AI_TIMEOUT_SECONDS: float = Field(default=12, gt=0, le=30)
     WHATSAPP_AI_USER_RPM: int = Field(default=3, ge=1)
     WHATSAPP_AI_GLOBAL_RPM: int = Field(default=6, ge=1)
     SUMMARY_WORKER_MIN_INTERVAL_SECONDS: float = Field(default=15, gt=0)
