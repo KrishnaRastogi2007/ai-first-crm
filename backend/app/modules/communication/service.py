@@ -304,9 +304,12 @@ class WhatsAppService:
 
     def config(self):
         return {"mode": settings.WHATSAPP_PROVIDER, "max_batch_size": 50,
+                "bulk_enabled": settings.WHATSAPP_BULK_ENABLED,
                 "ready": settings.WHATSAPP_PROVIDER == "wa_link" or MetaCloudProvider.ready()}
 
     async def bulk_prepare(self, data, user):
+        if not settings.WHATSAPP_BULK_ENABLED:
+            raise HTTPException(403, "Bulk WhatsApp is disabled.")
         mode = settings.WHATSAPP_PROVIDER
         language = data.language or settings.WHATSAPP_AI_LANGUAGE
         if language not in draft_languages():
@@ -435,6 +438,8 @@ class WhatsAppService:
         return activity.event
 
     async def bulk_confirm(self, data, user):
+        if not settings.WHATSAPP_BULK_ENABLED:
+            raise HTTPException(403, "Bulk WhatsApp is disabled.")
         ids = set(data.activity_ids)
         # Acquire HCP locks before activity locks, matching individual confirmation.
         candidates = [a for a in await self.repository.batch_activities(data.batch_id) if a.id in ids]

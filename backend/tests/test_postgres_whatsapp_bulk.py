@@ -34,6 +34,7 @@ async def test_whatsapp_bulk_dual_mode(monkeypatch):
 
     monkeypatch.setitem(app.dependency_overrides, get_db, test_db)
     monkeypatch.setattr(settings, "WHATSAPP_PROVIDER", "wa_link")
+    monkeypatch.setattr(settings, "WHATSAPP_BULK_ENABLED", True)
     try:
         async with sessions.begin() as db:
             password_hash = await hash_password(password)
@@ -71,6 +72,12 @@ async def test_whatsapp_bulk_dual_mode(monkeypatch):
             again = await client.post(base + "/bulk/prepare", json=payload, headers=rep_headers)
             assert again.json()["items"][0]["activity_id"] == item["activity_id"]
             confirmation = {"batch_id": data["batch_id"], "activity_ids": [item["activity_id"]], "create_followup": True}
+            monkeypatch.setattr(settings, "WHATSAPP_BULK_ENABLED", False)
+            assert not (await client.get(base + "/config", headers=rep_headers)).json()["bulk_enabled"]
+            assert (await client.post(base + "/bulk/prepare", json=data, headers=rep_headers)).status_code == 403
+            assert (await client.post(base + "/bulk/confirm", json=confirmation, headers=rep_headers)).status_code == 403
+            assert (await client.get(base + "/templates", headers=rep_headers)).status_code == 200
+            monkeypatch.setattr(settings, "WHATSAPP_BULK_ENABLED", True)
             assert (await client.post(base + "/bulk/confirm", json=confirmation, headers=manager_headers)).status_code == 403
             for _ in range(2):
                 assert (await client.post(base + "/bulk/confirm", json=confirmation, headers=rep_headers)).status_code == 200

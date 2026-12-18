@@ -182,7 +182,9 @@ export default function Workspace({ page, title, user }) {
     setBulkConfig(null);
     if (!canBulk) return;
     const controller = new AbortController();
-    api("v2/whatsapp/config", { signal: controller.signal }).then(setBulkConfig).catch(() => {});
+    api("v2/whatsapp/config", { signal: controller.signal })
+      .then(config => setBulkConfig(config.bulk_enabled === false ? null : config))
+      .catch(() => {});
     return () => controller.abort();
   }, [canBulk, user.id, user.role]);
   function toggleBulk(id) {

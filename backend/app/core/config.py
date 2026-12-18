@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = Field(min_length=1)
 
     HCP_DEFAULT_COUNTRY_CODE: str = Field(default="+91", pattern=r"^\+[1-9][0-9]{0,2}$")
+    WHATSAPP_BULK_ENABLED: bool = True
     WHATSAPP_PROVIDER: Literal["wa_link", "meta_cloud"] = "wa_link"
     META_WHATSAPP_TOKEN: SecretStr = SecretStr("")
     META_PHONE_NUMBER_ID: str | None = None
@@ -61,6 +62,14 @@ class Settings(BaseSettings):
     )
 
     INITIAL_ADMIN_EMAIL: str = ""
+
+    @field_validator("META_API_VERSION", mode="before")
+    @classmethod
+    def default_meta_api_version(cls, value):
+        # Optional in link mode; empty hosting environment fields use the default.
+        if isinstance(value, str):
+            return value.strip() or "v21.0"
+        return value
 
     @field_validator("APP_NAME")
     @classmethod
