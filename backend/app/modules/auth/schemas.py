@@ -99,6 +99,7 @@ class UserResponse(BaseModel):
     updated_at: datetime
     phone: str | None
     is_active: bool
+    is_protected_admin: bool = False
 
 
 class LoginRequest(BaseModel):

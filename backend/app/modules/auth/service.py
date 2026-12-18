@@ -1,6 +1,7 @@
 from hashlib import sha256
 
 from datetime import datetime, timezone
+from fastapi import HTTPException
 
 from ua_parser import parse
 
@@ -265,10 +266,12 @@ class UserService:
         ):
             raise PermissionError("You cannot change this user's role.")
 
-        user = await self.repository.get_by_id(user_id)
+        user = await self.repository.get_by_id(user_id, for_update=True)
 
         if user is None:
             return None
+        if user.is_protected_admin:
+            raise PermissionError("The protected initial administrator cannot change role.")
 
         if user.is_active and user.role == "admin" and role.value != "admin":
             active_admins = (
@@ -286,6 +289,36 @@ class UserService:
         await self.repository.db.refresh(user)
 
         return user
+
+    async def _manageable_account(self, user_id: int, actor_id: int):
+        await self.repository.lock_role_changes()
+        actor = await self.repository.get_by_id(actor_id, fresh=True)
+        if actor is None or not actor.is_active or actor.role != "admin" or user_id == actor_id:
+            raise HTTPException(403, "You cannot manage this account")
+        target = await self.repository.get_by_id(user_id, for_update=True)
+        if target is None:
+            raise HTTPException(404, "User not found")
+        if target.is_protected_admin:
+            raise HTTPException(403, "The initial administrator account is protected.")
+        return target
+
+    async def set_user_active(self, user_id: int, active: bool, actor_id: int):
+        target = await self._manageable_account(user_id, actor_id)
+        if target.is_active == active:
+            return
+        target.is_active = active
+        target.token_version += 1
+        if not active:
+            await self.repository.revoke_user_devices(user_id)
+        await self.repository.db.commit()
+
+    async def delete_user(self, user_id: int, actor_id: int, *, delete_active: bool = False):
+        target = await self._manageable_account(user_id, actor_id)
+        if target.is_active and not delete_active:
+            raise HTTPException(409, "Deactivate the account before deleting it")
+        if await self.repository.has_crm_records(user_id):
+            raise HTTPException(409, "This account has CRM records. Keep it deactivated to preserve its history.")
+        await self.repository.delete_account(target, actor_id)
 
     async def update_user_data(
         self,

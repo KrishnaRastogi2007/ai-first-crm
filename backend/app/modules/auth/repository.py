@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.audit.repository import audit_change
 from app.modules.auth.models import Users, UserSession
 from app.modules.auth.schemas import UserSearch
 
@@ -91,6 +92,26 @@ class UserRepository:
 
     async def lock_role_changes(self) -> None:
         await self.db.execute(select(func.pg_advisory_xact_lock(USER_ROLE_CHANGE_LOCK)))
+
+    async def has_crm_records(self, user_id: int) -> bool:
+        return bool(await self.db.scalar(text("""
+            SELECT EXISTS(SELECT 1 FROM hcps WHERE assigned_to=:id)
+                OR EXISTS(SELECT 1 FROM interactions WHERE user_id=:id)
+                OR EXISTS(SELECT 1 FROM followups WHERE assigned_to=:id)
+                OR EXISTS(SELECT 1 FROM communication_activities WHERE actor_id=:id)
+                OR EXISTS(SELECT 1 FROM voice_drafts WHERE owner_id=:id)
+                OR EXISTS(SELECT 1 FROM interaction_reviews WHERE reviewer_id=:id)
+        """), {"id": user_id}))
+
+    async def revoke_user_devices(self, user_id: int):
+        await self.db.execute(update(UserSession).where(
+            UserSession.user_id == user_id, UserSession.revoked_at.is_(None)
+        ).values(revoked_at=datetime.now(timezone.utc)))
+
+    async def delete_account(self, user: Users, actor_id: int):
+        await audit_change(self.db, actor_id, "users", user.id, "DELETE", {"role": user.role}, {"role": None})
+        await self.db.delete(user)
+        await self.db.commit()
 
     async def create(self, user: Users) -> Users | None:
         try:

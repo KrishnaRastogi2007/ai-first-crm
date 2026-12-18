@@ -77,3 +77,12 @@
     padding-inline: 12px;
   }
 }
+.account-protected {
+  display: inline-block;
+  color: #075e43;
+  background: #e4f6ed;
+  border: 1px solid #a8d7c0;
+  border-radius: .5rem;
+  padding: .3rem .5rem;
+  font-weight: 600;
+}

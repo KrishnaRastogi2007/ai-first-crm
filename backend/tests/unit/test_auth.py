@@ -1032,6 +1032,7 @@ async def test_update_user_role_updates_role_and_commits():
         id=1,
         role="field_representative",
         is_active=True,
+        is_protected_admin=False,
     )
     repository = SimpleNamespace(
         get_by_id=AsyncMock(side_effect=[ACTIVE_ADMIN, user]),
@@ -1063,6 +1064,7 @@ async def test_update_user_role_protects_last_active_admin():
         id=1,
         role="admin",
         is_active=True,
+        is_protected_admin=False,
     )
     repository = SimpleNamespace(
         get_by_id=AsyncMock(side_effect=[ACTIVE_ADMIN, admin]),
@@ -1096,6 +1098,7 @@ async def test_update_user_role_allows_removing_admin_when_another_exists():
         id=1,
         role="admin",
         is_active=True,
+        is_protected_admin=False,
     )
     repository = SimpleNamespace(
         get_by_id=AsyncMock(side_effect=[ACTIVE_ADMIN, admin]),

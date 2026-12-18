@@ -503,6 +503,8 @@ export default function Workspace({ page, title, user }) {
                         </span>
                       ) : k === "id" ? <span className="workspace-id">{r.id}</span>
                         : k === "status" ? <span className="workspace-status">{show(k, r[k])}</span>
+                        : page === "users" && k === "role" && r.is_protected_admin
+                          ? <span className="account-protected">Protected Admin</span>
                         : ["name", "subject"].includes(k) ? <strong>{show(k, r[k])}</strong>
                         : page === "hcps" && k === "assigned_to" ? showHcpAssignee(r)
                         : k === "specializations" ? (r.specializations ?? []).map(({ name }) => name).join(", ") || r.specialty || "Not specified"
@@ -666,7 +668,8 @@ export default function Workspace({ page, title, user }) {
                 </section>
               ) : (
                 <dl>
-                  {Object.entries(record).filter(([k, v]) => page !== "hcps" || (k !== "assigned_to_name" && (k !== "specialty" || v))).map(([k, v]) => (
+                  {Object.entries(record).filter(([k, v]) => k !== "is_protected_admin" &&
+                    (page !== "hcps" || (k !== "assigned_to_name" && (k !== "specialty" || v)))).map(([k, v]) => (
                     <React.Fragment key={k}>
                       <dt>{label(k)}</dt>
                       <dd>{page === "hcps" && k === "assigned_to" ? showHcpAssignee(record)
@@ -697,24 +700,25 @@ export default function Workspace({ page, title, user }) {
                     Delete
                   </button>
                 )}
-                {admin && page === "users" && record.id !== user.id && (
+                {admin && page === "users" && record.is_protected_admin && (
+                  <p className="account-protected">Initial administrator · Protected account</p>
+                )}
+                {admin && page === "users" && record.id !== user.id && !record.is_protected_admin && (
                   <>
-                    <button onClick={() => edit("role")}>Change role</button>
+                    <button disabled={busy} onClick={() => edit("role")}>Change role</button>
                     <button
-                      disabled={busy || record.is_active}
-                      title={
-                        record.is_active
-                          ? "Deactivate this user before deletion"
-                          : "Permanently delete this account"
-                      }
+                      disabled={busy}
+                      title="Delete this account if it has no linked CRM records"
                       onClick={() =>
                         confirm(
                           "Permanently delete " +
                             record.email +
-                            " and their sign-in data? This cannot be undone.",
+                            " and their sign-in data? " +
+                            (record.is_active ? "This active account will lose access immediately if deletion succeeds. " : "") +
+                            "This cannot be undone.",
                         ) &&
                         action(() =>
-                          api("users/" + record.id, { method: "DELETE" }),
+                          api("users/" + record.id + (record.is_active ? "?delete_active=true" : ""), { method: "DELETE" }),
                         )
                       }
                     >

@@ -65,7 +65,8 @@ async def test_crm_write_and_audit(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_db, test_db)
     try:
         async with sessions.begin() as db:
-            admin = Users(name="Admin", email=email, password_hash=await hash_password(password), role="admin")
+            admin = Users(name="Admin", email=email, password_hash=await hash_password(password),
+                          role="admin", is_protected_admin=True)
             rep = Users(name="Rep_Sales", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
                         role="field_representative", phone="+91 (98765) 43210")
             manager = Users(name="RepASales", email=f"{uuid4()}@example.org", password_hash=admin.password_hash,
@@ -698,6 +699,27 @@ async def test_crm_write_and_audit(monkeypatch):
             assert changed_login.status_code == 200
             client.headers["Authorization"] = f"Bearer {changed_login.json()['access_token']}"
             assert (await client.delete(f"users/{admin.id}")).status_code == 403
+            async with sessions.begin() as db:
+                promoted = Users(name="Promoted admin", email=f"{uuid4()}@example.org",
+                                 password_hash=rep.password_hash, role="field_representative")
+                active_unused = Users(name="Unused active user", email=f"{uuid4()}@example.org",
+                                      password_hash="unused", is_active=True)
+                db.add_all([promoted, active_unused])
+            assert (await client.patch(f"users/{promoted.id}/role", json={"role": "admin"})).status_code == 200
+            promoted_login = await client.post("auth/login", data={"username": promoted.email, "password": password})
+            assert promoted_login.status_code == 200, promoted_login.text
+            promoted_headers = {"Authorization": f"Bearer {promoted_login.json()['access_token']}"}
+            initial = (await client.get(f"users/{admin.id}", headers=promoted_headers)).json()
+            assert initial["is_protected_admin"] is True
+            assert (await client.patch(f"users/{admin.id}/role", headers=promoted_headers,
+                                       json={"role": "sales_manager"})).status_code == 403
+            for action in ("activate", "deactivate"):
+                assert (await client.post(f"users/{admin.id}/{action}", headers=promoted_headers)).status_code == 403
+            assert (await client.delete(f"users/{admin.id}?delete_active=true", headers=promoted_headers)).status_code == 403
+            assert (await client.delete(f"users/{active_unused.id}?delete_active=true", headers=promoted_headers)).status_code == 204
+            assert (await client.get(f"users/{active_unused.id}")).status_code == 404
+            assert (await client.delete(f"users/{rep.id}?delete_active=true")).status_code == 409
+            assert (await client.get(f"users/{rep.id}")).json()["is_active"] is True
             assert (await client.delete(f"users/{rep.id}")).status_code == 409
             assert (await client.post(f"users/{rep.id}/deactivate")).status_code == 204
             assert (await client.delete(f"users/{rep.id}")).status_code == 409

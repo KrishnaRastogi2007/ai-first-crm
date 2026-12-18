@@ -5,6 +5,13 @@ Copy `.env.example` to `.env` and set database credentials, two independent JWT 
 
 From the backend directory, `docker compose --profile app up --build -d` starts PostgreSQL, runs Alembic migrations and starts the API. The host database port is bound to localhost. Supply `CRM_CONTAINER_DATABASE_URL` with an encoded password if the database credentials contain URL delimiters. Run `docker compose exec api python -m app.scripts.create_admin` with the bootstrap credentials configured to create the first admin. Production registration defaults to closed. Use `/ready` to verify the migration revision and read the connected PostgreSQL name from `database_name`. Route `/ready` to internal health probes in production. Use `/health` for liveness.
 
+For existing installations, set `INITIAL_ADMIN_EMAIL` to the original active
+administrator before applying migration `2cb62f91a7d4`. The migration protects
+that specific account and rejects changes to its role, active status and
+deletion. The bootstrap script marks the initial administrator on new databases.
+Normal administrators can delete active or inactive accounts after confirmation,
+provided those accounts have no linked CRM records.
+
 The migration to `c9a61f4c0712` ends existing sessions once. Schedule the change, back up the database and stop old API workers before upgrading. Check for email collisions with `SELECT lower(email), count(*) FROM users GROUP BY lower(email) HAVING count(*) > 1`. Resolve account ownership before applying the unique index. Account history is never merged automatically.
 
 Supply a stable `Idempotency-Key` header when retrying a chat turn that logs an interaction, or schedules a follow-up, or when directly creating either resource. Use one key per intended creation. A different payload with an existing key returns 409. The interaction edit tool uses PATCH with the last observed update timestamp. Chat clients can pass a UUID in `conversation_id` to resume their own conversation.

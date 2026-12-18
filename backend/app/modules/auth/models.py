@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, func, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -10,6 +10,14 @@ from app.db.base import Base
 
 class Users(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "NOT is_protected_admin OR (role = 'admin' AND is_active)",
+            name="ck_users_protected_admin_active",
+        ),
+        Index("uq_users_protected_admin", "is_protected_admin", unique=True,
+              postgresql_where=text("is_protected_admin"), sqlite_where=text("is_protected_admin")),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
@@ -35,6 +43,7 @@ class Users(Base):
     )
 
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_protected_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
 
     token_version: Mapped[int] = mapped_column(
         Integer,
