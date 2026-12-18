@@ -23,6 +23,7 @@ dialog.whatsapp-dialog[open] {
 }
 .whatsapp-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: .85rem;
   color: #182c24;
 }
@@ -43,8 +44,30 @@ dialog.whatsapp-dialog[open] {
   border-radius: .75rem;
   padding: .85rem;
 }
-.whatsapp-panel fieldset { display: grid; gap: .85rem; }
+.whatsapp-panel fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; }
 .whatsapp-panel legend { font-weight: 700; padding-inline: .35rem; }
+.whatsapp-panel label { min-width: 0; margin: 0; }
+.whatsapp-panel input,
+.whatsapp-panel select,
+.whatsapp-panel textarea { min-width: 0; max-width: 100%; }
+.whatsapp-panel input[type="checkbox"],
+.whatsapp-confirmation input[type="checkbox"] {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: .15rem 0 0;
+  padding: 0;
+  flex: 0 0 1.05rem;
+  accent-color: #075e43;
+  cursor: pointer;
+}
+.whatsapp-panel .whatsapp-check-row,
+.whatsapp-confirmation .whatsapp-check-row {
+  display: grid;
+  grid-template-columns: 1.05rem minmax(0, 1fr);
+  align-items: start;
+  gap: .55rem;
+  line-height: 1.45;
+}
 .whatsapp-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -55,6 +78,7 @@ dialog.whatsapp-dialog[open] {
 .whatsapp-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .whatsapp-section summary { cursor: pointer; font-weight: 700; }
 .whatsapp-panel .whatsapp-template-editor { margin-top: .75rem; padding: 0; border: 0; }
+.whatsapp-template-editor form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
 .whatsapp-preview {
   padding: .85rem;
   background: #ecf8f0;
@@ -101,7 +125,6 @@ dialog.whatsapp-dialog[open] {
 
 dialog.whatsapp-confirmation[open] { width: min(28rem, 92vw); padding: 1.4rem; border: 1px solid #a8d7c0; border-radius: .7rem; box-shadow: none; }
 .whatsapp-confirmation::backdrop { background: rgb(0 0 0 / .45); }
-.whatsapp-confirmation label { display: flex; align-items: center; gap: .55rem; }
 .whatsapp-confirmation div { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 @media (max-width: 520px) {
   dialog.whatsapp-dialog[open] { padding-inline: .75rem; }
@@ -125,11 +148,17 @@ dialog.whatsapp-confirmation[open] { width: min(28rem, 92vw); padding: 1.4rem; b
 .whatsapp-template-fields p { margin: .35rem 0 .65rem; color: #465b50; font-size: .9rem; }
 .whatsapp-template-fields button { padding: .45rem .65rem; font-size: .88rem; color: #075e43; }
 .whatsapp-dialog .toolbar h2 { color: #103d2e; }
-.whatsapp-ai-settings { display: grid; gap: .75rem; padding: .85rem; border: 1px solid #a8d7c0; border-radius: .65rem; background: #f1fbf5; }
+.whatsapp-ai-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: .85rem; min-width: 0; padding: .85rem; border: 1px solid #a8d7c0; border-radius: .65rem; background: #f1fbf5; }
 .whatsapp-ai-settings h3, .whatsapp-template-edit-card h3 { margin: 0; font-size: 1rem; color: #12382a; }
 .whatsapp-ai-settings label { display: grid; gap: .3rem; font-weight: 600; }
-.whatsapp-ai-settings .whatsapp-context-choice { display: flex; gap: .55rem; align-items: flex-start; }
-.whatsapp-context-choice input { flex: 0 0 auto; margin-top: .2rem; }
+.whatsapp-ai-settings .whatsapp-context-choice {
+  padding: .7rem;
+  background: white;
+  border: 1px solid #cbdad3;
+  border-radius: .5rem;
+  cursor: pointer;
+}
+.whatsapp-context-choice span { min-width: 0; overflow-wrap: anywhere; }
 .whatsapp-context-choice small { display: block; margin-top: .25rem; font-weight: 400; color: #465b50; line-height: 1.5; }
 .whatsapp-panel .whatsapp-ai-button { font-weight: 700; padding-inline: 1.15rem; }
 .whatsapp-context-meta { font-size: .9rem; line-height: 1.5; color: #365448; }
@@ -140,3 +169,7 @@ dialog.whatsapp-confirmation[open] { width: min(28rem, 92vw); padding: 1.4rem; b
 .whatsapp-template-edit-card h3 { margin-bottom: .7rem; }
 .whatsapp-delete { color: #9b2525; border-color: #e5bcbc; background: #fff5f5; }
 .whatsapp-delete:hover:not(:disabled) { background: #fce5e5; }
+@media (max-width: 520px) {
+  .whatsapp-panel .whatsapp-ai-settings { padding: .65rem; }
+  .whatsapp-panel .whatsapp-compact-actions > button { flex: 1 1 100%; }
+}

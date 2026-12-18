@@ -41,7 +41,7 @@ export default function TemplateEditor({ template, save, cancel, fields = basicF
             title={"{{" + field + "}}"}>{label}</button>)}
         </div>
       </div>
-      <label><input name="active" type="checkbox" defaultChecked={!editing || template.active} /> Active</label>
+      <label className="whatsapp-check-row"><input name="active" type="checkbox" defaultChecked={!editing || template.active} /> Active</label>
       <div className="whatsapp-actions">
         <button className="whatsapp-primary" disabled={!body.trim()}>{editing ? "Save changes" : "Create template"}</button>
         <button type="button" onClick={cancel}>Cancel</button>

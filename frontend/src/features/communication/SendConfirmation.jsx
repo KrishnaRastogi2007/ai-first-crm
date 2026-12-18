@@ -31,7 +31,7 @@ export default function SendConfirmation({ onConfirm }) {
   return <dialog className="whatsapp-confirmation" ref={dialog} aria-labelledby="whatsapp-confirm-title"
     onCancel={e => { e.preventDefault(); confirm(false); }}>
     <h3 id="whatsapp-confirm-title">Did you send the WhatsApp message?</h3>
-    <label><input type="checkbox" checked={reminder} disabled={busy}
+    <label className="whatsapp-check-row"><input type="checkbox" checked={reminder} disabled={busy}
       onChange={e => setReminder(e.target.checked)} /> Create a follow-up for me in 3 days</label>
     <div>
       <button type="button" className="whatsapp-primary" disabled={busy} onClick={() => confirm(true)}>Yes, sent</button>

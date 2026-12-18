@@ -150,7 +150,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
             {languages.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
         </label>}
-        <label className="whatsapp-context-choice">
+        <label className="whatsapp-check-row whatsapp-context-choice">
           <input type="checkbox" checked={detailedContext} onChange={e => {
             setDetailedContext(e.target.checked);
             setDraft(null);
@@ -173,7 +173,7 @@ export default function WhatsAppPanel({ hcpId, hcpName, admin }) {
           {sourceError && <small role="status">Could not load the list. Latest interaction will be used.</small>}
         </label>}
       </div>}
-      <div className="whatsapp-actions">
+      <div className="whatsapp-actions whatsapp-compact-actions">
         <button type="button" className="whatsapp-row-action" disabled={!template?.active} onClick={() => run(async () => {
           setDraft(null);
           setPreview(null);
