@@ -4,8 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-ReportType = Literal["interactions", "samples", "followups"]
-FileFormat = Literal["csv", "xlsx"]
+ReportType = Literal["interactions", "samples", "followups", "combined"]
+FileFormat = Literal["csv", "xlsx", "pdf"]
 
 
 class ImportIssue(BaseModel):

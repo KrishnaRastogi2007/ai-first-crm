@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError
 from starlette.concurrency import run_in_threadpool
 
+from app.modules.data_transfer.pdf_report import make_pdf
 from app.modules.data_transfer.schemas import ImportIssue, ImportResult
 from app.modules.data_transfer.spreadsheets import (
     MAX_REPORT_BYTES,
@@ -178,26 +179,38 @@ class DataTransferService:
         end = datetime.combine(
             to_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc
         )
-        stream = await self.repository.report(report_type, start, end)
-        rows, byte_count = [], 0
-        try:
-            async for record in stream:
-                for row in self.report_rows(report_type, record):
-                    byte_count += sum(
-                        len(str(value).encode("utf-8"))
-                        for value in row
-                        if value is not None
-                    )
-                    if len(rows) >= MAX_REPORT_ROWS or byte_count > MAX_REPORT_BYTES:
-                        raise HTTPException(
-                            422, "Report is too large. Choose a shorter date range."
+        titles = {
+            "interactions": "Interactions",
+            "samples": "Sample distribution",
+            "followups": "Follow-ups",
+        }
+        types = list(titles) if report_type == "combined" else [report_type]
+        sections, row_count, byte_count = [], 0, 0
+        max_rows = 2000 if file_format == "pdf" else MAX_REPORT_ROWS
+        max_bytes = 5 * 1024 * 1024 if file_format == "pdf" else MAX_REPORT_BYTES
+        for kind in types:
+            stream = await self.repository.report(kind, start, end)
+            rows = []
+            try:
+                async for record in stream:
+                    for row in self.report_rows(kind, record):
+                        row_count += 1
+                        byte_count += sum(
+                            len(str(value).encode("utf-8"))
+                            for value in row
+                            if value is not None
                         )
-                    rows.append(row)
-        finally:
-            await stream.close()
-        return await run_in_threadpool(
-            make_report, REPORT_HEADERS[report_type], rows, file_format
-        )
+                        if row_count > max_rows or byte_count > max_bytes:
+                            raise HTTPException(
+                                422, "Report is too large. Choose a shorter date range."
+                            )
+                        rows.append(row)
+            finally:
+                await stream.close()
+            sections.append((titles[kind], REPORT_HEADERS[kind], rows))
+        if file_format == "pdf":
+            return await run_in_threadpool(make_pdf, sections, from_date, to_date)
+        return await run_in_threadpool(make_report, sections, file_format)
 
     @staticmethod
     def report_rows(report_type, record):

@@ -217,6 +217,40 @@ async def test_data_transfer(monkeypatch):
             assert exported.active["H2"].data_type == "s"
             assert exported.active["H2"].value == "'=1+1"
             exported.close()
+            combined = read_csv(
+                await client.get(
+                    export + "&report=combined&format=csv", headers=manager
+                )
+            )
+            assert [row["Report type"] for row in combined] == [
+                "Interactions",
+                "Sample distribution",
+                "Sample distribution",
+                "Follow-ups",
+            ]
+            combined_xlsx = await client.get(
+                export + "&report=combined&format=xlsx", headers=admin
+            )
+            assert combined_xlsx.status_code == 200
+            workbook = load_workbook(io.BytesIO(combined_xlsx.content), read_only=True)
+            assert workbook.sheetnames == [
+                "Interactions",
+                "Sample distribution",
+                "Follow-ups",
+            ]
+            assert len(list(workbook["Sample distribution"].values)) == 3
+            workbook.close()
+            for report in ("combined", "interactions", "samples", "followups"):
+                pdf = await client.get(
+                    export + f"&report={report}&format=pdf", headers=manager
+                )
+                assert pdf.status_code == 200, pdf.text
+                assert pdf.headers["content-type"] == "application/pdf"
+                assert pdf.content.startswith(b"%PDF-")
+                assert pdf.content.rstrip().endswith(b"%%EOF")
+            assert (
+                await client.get(export + "&report=combined&format=pdf", headers=rep)
+            ).status_code == 403
             # Simulate the requested maximum-sized onboarding and concurrent retries.
             batch = "name,email\n" + "".join(
                 f"Bulk Doctor,{prefix}batch{number}@gmail.com\n"

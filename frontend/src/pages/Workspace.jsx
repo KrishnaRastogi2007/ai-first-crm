@@ -6,6 +6,7 @@ import {
   Search,
   ArrowUpRight,
   Mic,
+  FileSpreadsheet,
 } from "lucide-react";
 import { api, write } from "../app/api";
 import AudioPanel from "../features/interactions/AudioPanel";
@@ -351,7 +352,12 @@ export default function Workspace({ page, title, user }) {
         </div>
         {!officer && fields[page] && (
           <div className="heading-actions">
-            {page === "hcps" && manager && <button type="button" onClick={() => edit("import-hcps")}>Import HCPs</button>}
+            {page === "hcps" && manager && (
+              <button type="button" className="hcp-import-action" onClick={() => edit("import-hcps")}>
+                <FileSpreadsheet size={21} aria-hidden="true" />
+                <span><strong>Import HCPs</strong><small>CSV / Excel · Bulk upload</small></span>
+              </button>
+            )}
             {page === "interactions" && (
               <button type="button" onClick={() => {
                 select(null);

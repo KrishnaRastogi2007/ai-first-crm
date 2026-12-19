@@ -167,19 +167,35 @@ def safe_value(value):
     return value
 
 
-def make_report(headers, rows, file_format):
+def make_report(sections, file_format):
     output = io.BytesIO()
     if file_format == "csv":
         wrapper = io.TextIOWrapper(
             output, encoding="utf-8-sig", newline="", write_through=True
         )
         writer = csv.writer(wrapper)
-        writer.writerow(headers)
-        writer.writerows([safe_value(value) for value in row] for row in rows)
+        if len(sections) == 1:
+            _, headers, rows = sections[0]
+            writer.writerow(headers)
+            writer.writerows([safe_value(value) for value in row] for row in rows)
+        else:
+            headers = list(
+                dict.fromkeys(
+                    header for _, columns, _ in sections for header in columns
+                )
+            )
+            writer.writerow(["Report type", *headers])
+            for title, columns, rows in sections:
+                for row in rows:
+                    values = dict(zip(columns, row))
+                    writer.writerow(
+                        [title, *(safe_value(values.get(header)) for header in headers)]
+                    )
         wrapper.detach()
     else:
         if any(
             isinstance(value, str) and len(safe_value(value)) > 32767
+            for _, _, rows in sections
             for row in rows
             for value in row
         ):
@@ -187,25 +203,28 @@ def make_report(headers, rows, file_format):
                 422, "A report cell exceeds Excel's text limit. Export as CSV instead."
             )
         workbook = Workbook(write_only=True)
-        sheet = workbook.create_sheet("Report")
-        sheet.freeze_panes = "A2"
-        for index, header in enumerate(headers, 1):
-            sheet.column_dimensions[get_column_letter(index)].width = max(
-                14, len(header) + 3
+        for title, headers, rows in sections:
+            sheet = workbook.create_sheet(title if len(sections) > 1 else "Report")
+            sheet.freeze_panes = "A2"
+            for index, header in enumerate(headers, 1):
+                sheet.column_dimensions[get_column_letter(index)].width = max(
+                    14, len(header) + 3
+                )
+            sheet.append(headers)
+            for row in rows:
+                cells = []
+                for value in row:
+                    value = safe_value(value)
+                    if isinstance(value, str):
+                        cell = WriteOnlyCell(sheet, value=value)
+                        cell.data_type = "s"
+                        cells.append(cell)
+                    else:
+                        cells.append(value)
+                sheet.append(cells)
+            sheet.auto_filter.ref = (
+                f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
             )
-        sheet.append(headers)
-        for row in rows:
-            cells = []
-            for value in row:
-                value = safe_value(value)
-                if isinstance(value, str):
-                    cell = WriteOnlyCell(sheet, value=value)
-                    cell.data_type = "s"
-                    cells.append(cell)
-                else:
-                    cells.append(value)
-            sheet.append(cells)
-        sheet.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
         workbook.save(output)
         workbook.close()
     return output.getvalue()

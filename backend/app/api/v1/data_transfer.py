@@ -54,11 +54,11 @@ async def export_report(
     if settings.APP_ENV == "production":
         await shared_limit(None, "report_export", 12, principal=str(user.id))
     data = await service.export(report, format, from_date, to_date)
-    content_type = (
-        "text/csv; charset=utf-8"
-        if format == "csv"
-        else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
+    content_type = {
+        "csv": "text/csv; charset=utf-8",
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pdf": "application/pdf",
+    }[format]
     filename = f"{report}_{from_date}_{to_date}.{format}"
     return Response(
         data,
