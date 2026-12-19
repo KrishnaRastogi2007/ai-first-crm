@@ -642,6 +642,22 @@ async def test_crm_write_and_audit(monkeypatch):
             assert (await client.get("interactions/catalog/materials?query=guide")).json() == ["Visit guide"]
             planned = (await client.get("followups")).json()["items"]
             assert sum(f["interaction_id"] == saved.json()["id"] for f in planned) == 1
+            # Catalog removal must keep previously recorded product snapshots.
+            historical = await client.post("interactions", json={**data, "product_ids": [product_id]})
+            assert historical.status_code == 200, historical.text
+            remove_url = f"products/{product_id}?version=4"
+            for unauthorized in (manager_headers, compliance_headers, forged_tool_headers):
+                assert (await client.delete(remove_url, headers=unauthorized)).status_code == 403
+            assert (await client.delete(f"products/{product_id}?version=3")).status_code == 409
+            assert (await client.delete(remove_url)).status_code == 204
+            assert (await client.delete(remove_url)).status_code == 404
+            assert not (await client.get("products", params={"q": f"#{product_id}"})).json()["items"]
+            assert (await client.get(f"products/{product_id}/photo")).status_code == 404
+            retained = await client.get(f"interactions/{historical.json()['id']}")
+            assert retained.json()["discussed_products"] == historical.json()["discussed_products"]
+            assert (await client.post("interactions", json={**data, "product_ids": [product_id]})).status_code == 422
+            removals = (await client.get("audit", params={"action": "DELETE"})).json()
+            assert any(event["resource"] == "products" and event["record_id"] == product_id and event["actor_id"] == admin.id for event in removals)
             assert (await client.post("auth/forgot-password", json={"email": email})).status_code == 202
             deliver.side_effect = httpx.ReadTimeout("response lost")
             assert await tasks.send_reset_email()

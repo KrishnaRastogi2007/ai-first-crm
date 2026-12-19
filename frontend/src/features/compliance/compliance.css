@@ -35,6 +35,9 @@
 }
 .product-fields .photo-remove { display: flex; align-items: center; gap: 8px; }
 .product-fields .photo-remove input { width: auto; }
+.product-admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.product-admin-actions .product-remove-action { color: #a11d2b; border-color: #e3a8ad; background: #fff1f2; }
+.product-admin-actions .product-remove-action:hover:not(:disabled) { background: #ffe1e4; color: #821524; }
 .product-summary, .compliance-panel dd { overflow-wrap: anywhere; }
 .product-summary { line-height: 1.8; }
 .product-summary [data-review] {

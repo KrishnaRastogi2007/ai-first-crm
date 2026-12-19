@@ -60,3 +60,64 @@ async def test_concurrent_session_changes():
             assert await call("login_user", email, "Replacement-test-password9")
     finally:
         await engine.dispose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not os.getenv("CRM_TEST_DATABASE_URL"), reason="requires isolated PostgreSQL")
+async def test_browser_cookie_session(monkeypatch):
+    from types import SimpleNamespace
+    from httpx import ASGITransport, AsyncClient
+    from app.api.v1 import browser_session
+    from app.core.config import settings
+    from app.db.database import get_db
+    from app.main import app
+
+    engine = create_async_engine(os.environ["CRM_TEST_DATABASE_URL"])
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    email = f"{uuid4()}@example.com"
+    password = "Browser-test-password8"
+    origin = "https://crm.example.test"
+    monkeypatch.setattr(browser_session, "settings", SimpleNamespace(
+        APP_ENV="production", CORS_ALLOWED_ORIGINS=[origin], API_BASE_URL="https://api.example.test",
+        JWT_REFRESH_TOKEN_EXPIRE_DAYS=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS,
+    ))
+
+    async def test_db():
+        async with sessions() as db:
+            yield db
+
+    monkeypatch.setitem(app.dependency_overrides, get_db, test_db)
+    try:
+        async with sessions.begin() as db:
+            user = Users(name="Browser session test", email=email, password_hash=await hash_password(password))
+            db.add(user)
+        path = "/api/v1/auth/browser"
+        headers = {"Origin": origin, "X-CRM-Session": "1"}
+        async with AsyncClient(transport=ASGITransport(app=app, client=("192.0.2.84", 12345)),
+                               base_url=origin) as client:
+            credentials = {"username": email, "password": password}
+            assert (await client.post(path + "/login", data=credentials)).status_code == 403
+            assert (await client.post(path + "/login", data=credentials, headers={**headers, "Origin": "https://wrong.example.test"})).status_code == 403
+            login = await client.post(path + "/login", data=credentials, headers=headers)
+            assert login.status_code == 200, login.text
+            assert "refresh_token" not in login.json()
+            cookie = login.headers["set-cookie"].lower()
+            assert all(flag in cookie for flag in ("httponly", "secure", "samesite=strict", "path=/api/v1/auth/browser", "max-age="))
+            old_cookie = client.cookies.get(browser_session.COOKIE_NAME)
+            access = login.json()["access_token"]
+            assert (await client.get("/api/v1/users/me", headers={"Authorization": "Bearer " + access})).status_code == 200
+            refreshed = await client.post(path + "/refresh", headers=headers)
+            assert refreshed.status_code == 200, refreshed.text
+            assert refreshed.json()["access_token"] != access
+            assert "refresh_token" not in refreshed.json()
+            assert client.cookies.get(browser_session.COOKIE_NAME) != old_cookie
+            assert (await client.get("/api/v1/users/me")).status_code == 401
+            signed_in_again = await client.post(path + "/login", data=credentials, headers=headers)
+            assert signed_in_again.status_code == 200
+            assert (await client.get("/api/v1/users/me", headers={"Authorization": "Bearer " + refreshed.json()["access_token"]})).status_code == 401
+            logout = await client.post(path + "/logout", headers=headers)
+            assert logout.status_code == 204 and "max-age=0" in logout.headers["set-cookie"].lower()
+            assert (await client.get("/api/v1/users/me", headers={"Authorization": "Bearer " + signed_in_again.json()["access_token"]})).status_code == 401
+            assert (await client.post(path + "/refresh", headers=headers)).status_code == 401
+    finally:
+        await engine.dispose()

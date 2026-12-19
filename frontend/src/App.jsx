@@ -24,7 +24,7 @@ import AnalyticsDashboard from "./features/analytics/AnalyticsDashboard";
 import Account from "./features/account/Account";
 import ChatHistory from "./features/account/ChatHistory";
 import AccountSettings from "./features/account/AccountSettings";
-import { logout } from "./app/api";
+import { clearSession, logout, restoreSession } from "./app/api";
 import { formatLabel } from "./utils/formatLabel";
 const sections = [
   ["analytics", "Dashboard", LayoutDashboard],
@@ -47,21 +47,31 @@ function readAccountPage() {
 
 export default function App() {
   const user = useSelector((s) => s.auth.user);
+  const [restoring, setRestoring] = useState(true);
+  const [restoreError, setRestoreError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    restoreSession().catch(error => { if (active) setRestoreError(error.message); })
+      .finally(() => { if (active) setRestoring(false); });
+    return () => { active = false; };
+  }, [attempt]);
+  if (restoring || restoreError) return <main className="session-restore-screen">
+    <section className="card" aria-live="polite">
+      <h1>SVR CRM</h1>
+      {restoring ? <p role="status">Restoring your session…</p> : <>
+        <p role="alert">{restoreError}</p>
+        <button className="primary" onClick={() => { setRestoreError(""); setRestoring(true); setAttempt(value => value + 1); }}>Retry connection</button>
+        <button onClick={() => { clearSession(); setRestoreError(""); }}>Sign in again</button>
+      </>}
+    </section>
+  </main>;
   return user ? <Shell key={user.id} user={user} /> : <Login />;
 }
 function Shell({ user }) {
+  const [logoutError, setLogoutError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
   const canViewAnalytics = ["admin", "sales_manager", "field_representative", "compliance_officer"].includes(user.role);
-  const [page, go] = useState(
-      canViewAnalytics ? "analytics" : user.role === "compliance_officer" ? "account" : "hcps",
-    ),
-    [menu, setMenu] = useState(false),
-    [accountPage, setAccountPage] = useState(readAccountPage);
-  useEffect(() => {
-    const sync = () => setAccountPage(readAccountPage());
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, []);
-  const activePage = accountPage ? "account" : page;
   const allowed = sections.filter(
     ([id]) =>
       id === "account" ||
@@ -71,6 +81,22 @@ function Shell({ user }) {
         (!["audit", "mail", "whatsapp-templates"].includes(id) || user.role === "admin") &&
         (id !== "users" || ["admin", "sales_manager"].includes(user.role))),
   );
+  const defaultPage = canViewAnalytics ? "analytics" : "hcps";
+  const [page, go] = useState(() => {
+    try {
+      const previous = sessionStorage.getItem("svr-crm-active-page");
+      if (allowed.some(([id]) => id === previous)) return previous;
+    } catch { /* Storage may be disabled. */ }
+    return defaultPage;
+  });
+  const [menu, setMenu] = useState(false);
+  const [accountPage, setAccountPage] = useState(readAccountPage);
+  useEffect(() => {
+    const sync = () => setAccountPage(readAccountPage());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  const activePage = accountPage ? "account" : allowed.some(([id]) => id === page) ? page : defaultPage;
   const title = allowed.find(([id]) => id === activePage)[1];
   return (
     <div className={`shell${activePage === "analytics" ? " analytics-shell" : ""}`}>
@@ -86,6 +112,8 @@ function Shell({ user }) {
               aria-current={activePage === id ? "page" : undefined}
               onClick={() => {
                 go(id);
+                try { sessionStorage.setItem("svr-crm-active-page", id); }
+                catch { /* Navigation works without browser storage. */ }
                 if (id === "account") window.location.hash = "/account";
                 else if (readAccountPage()) window.location.hash = "";
                 setMenu(false);
@@ -99,10 +127,16 @@ function Shell({ user }) {
         <div className="identity">
           <b>{user.name}</b>
           <small>{formatLabel(user.role)}</small>
-          <button onClick={() => logout().catch(() => {})}>
+          <button disabled={signingOut} onClick={async () => {
+            setSigningOut(true); setLogoutError("");
+            try { await logout(); }
+            catch (error) { setLogoutError(error.message); }
+            finally { setSigningOut(false); }
+          }}>
             <LogOut size={15} />
-            Sign out
+            {signingOut ? "Signing out…" : "Sign out"}
           </button>
+          {logoutError && <small role="alert">{logoutError}</small>}
         </div>
       </aside>
       <main className={`content${activePage === "analytics" ? " analytics-content" : ""}`}>

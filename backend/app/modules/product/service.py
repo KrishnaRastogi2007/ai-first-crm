@@ -222,3 +222,19 @@ class ProductService:
         )
         await self.repository.commit()
         return {"status": decision.status, "version": decision.version + 1}
+
+    async def remove_product(self, product_id, version, user):
+        previous = await self.lock_product(product_id, version)
+        # Product ID/name snapshots on interactions preserve their history.
+        audit_fields = {key: value for key, value in previous.items() if key != "photo"}
+        audit_fields["has_photo"] = previous["photo"] is not None
+        await self.repository.remove(product_id)
+        await self.repository.audit_change(
+            user.id,
+            "products",
+            product_id,
+            "DELETE",
+            audit_fields,
+            dict.fromkeys(audit_fields),
+        )
+        await self.repository.commit()

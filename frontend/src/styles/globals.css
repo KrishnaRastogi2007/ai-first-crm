@@ -618,3 +618,5 @@ dialog:has(.voice-only) {
     grid-template-columns: 1fr;
   }
 }
+.session-restore-screen { min-height:100vh; display:grid; place-items:center; padding:24px; }
+.session-restore-screen .card { width:min(100%,460px); display:grid; gap:12px; }

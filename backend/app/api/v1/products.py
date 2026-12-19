@@ -73,3 +73,13 @@ async def review_product(
     service: ProductService = Depends(get_service),
 ):
     return await service.review_product(product_id, decision, user)
+
+
+@router.delete("/products/{product_id}", status_code=204)
+async def remove_product(
+    product_id: ProductID,
+    version: int = Query(..., gt=0, le=2147483647),
+    user=Depends(require_roles("admin")),
+    service: ProductService = Depends(get_service),
+):
+    await service.remove_product(product_id, version, user)

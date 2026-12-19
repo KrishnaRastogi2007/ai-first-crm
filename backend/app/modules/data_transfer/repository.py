@@ -78,7 +78,7 @@ class DataTransferRepository:
             await self.db.execute(insert(HCPSpecialization), links)
         await self.db.commit()
 
-    async def report(self, report_type, start, end):
+    async def report(self, report_type, start, end, owner_id=None):
         if report_type == "followups":
             statement = (
                 select(
@@ -101,6 +101,8 @@ class DataTransferRepository:
                 .where(FollowUp.due_date >= start, FollowUp.due_date < end)
                 .order_by(FollowUp.due_date, FollowUp.id)
             )
+            if owner_id is not None:
+                statement = statement.where(FollowUp.assigned_to == owner_id)
         else:
             statement = select(
                 Interaction.id,
@@ -137,4 +139,6 @@ class DataTransferRepository:
                 )
                 .order_by(Interaction.interaction_date, Interaction.id)
             )
+            if owner_id is not None:
+                statement = statement.where(Interaction.user_id == owner_id)
         return await self.db.stream(statement.execution_options(yield_per=250))

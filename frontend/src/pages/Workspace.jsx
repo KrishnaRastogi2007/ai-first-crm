@@ -352,7 +352,7 @@ export default function Workspace({ page, title, user }) {
         </div>
         {!officer && fields[page] && (
           <div className="heading-actions">
-            {page === "hcps" && manager && (
+            {page === "hcps" && (manager || user.role === "field_representative") && (
               <button type="button" className="hcp-import-action" onClick={() => edit("import-hcps")}>
                 <FileSpreadsheet size={21} aria-hidden="true" />
                 <span><strong>Import HCPs</strong><small>CSV / Excel · Bulk upload</small></span>
@@ -628,7 +628,7 @@ export default function Workspace({ page, title, user }) {
         </footer>
       </div>
       {error && !mode && <p role="alert">{error}</p>}
-      {mode === "import-hcps" && <HCPImportDialog onClose={close} onImported={() => { turn(1); reload(value => value + 1); }} />}
+      {mode === "import-hcps" && <HCPImportDialog selfAssigned={user.role === "field_representative"} onClose={close} onImported={() => { turn(1); reload(value => value + 1); }} />}
       {bulkOpen && <BulkWhatsApp config={bulkConfig} hcpIds={bulkSelected}
         onClose={() => setBulkOpen(false)} />}
       {mode && mode !== "import-hcps" && (

@@ -166,6 +166,24 @@ export default function Products({ role }) {
     }
   }
 
+  async function remove(product) {
+    if (busy || !window.confirm(`Remove Product ID ${product.id} · ${product.name} from the catalog? Existing interactions will retain their product history.`)) return;
+    setBusy(true);
+    setNotice("");
+    setError("");
+    try {
+      await api(`products/${product.id}?version=${product.version}`, { method: "DELETE" });
+      setEditing(null);
+      setOpened(null);
+      setNotice(`Product ID ${product.id} removed from the catalog.`);
+      reload();
+    } catch (error) {
+      setError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <div className="compliance-page">
     <h1>Products</h1>
     {notice && <p className="card" role="status">{notice}</p>}
@@ -206,9 +224,9 @@ export default function Products({ role }) {
       {product.brochure_url && <a href={product.brochure_url} target="_blank" rel="noreferrer">View brochure</a>}
       {admin ? <>
         {product.remark && <p className="compliance-remark"><strong>Compliance remark </strong>{product.remark}</p>}
-        <p><button type="button" onClick={() => setEditing(editing === product.id ? null : product.id)}>
+        <div className="product-admin-actions"><button type="button" disabled={busy} onClick={() => setEditing(editing === product.id ? null : product.id)}>
           {editing === product.id ? "Cancel edit" : "Edit product"}
-        </button></p>
+        </button><button type="button" className="product-remove-action" disabled={busy} onClick={() => remove(product)}>Remove product</button></div>
         {editing === product.id && <ProductForm product={product} busy={busy} onSave={async values => {
           if (!(await save(`products/${product.id}`, values, "PUT"))) return false;
           setEditing(null);

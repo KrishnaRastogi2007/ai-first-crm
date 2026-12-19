@@ -53,7 +53,7 @@ export default function AnalyticsDashboard({ role }) {
       <button type="button" onClick={() => setReload(value => value + 1)} disabled={loading} aria-label="Refresh analytics"><RefreshCw size={17} /> Refresh</button>
     </header>
     <AnalyticsFilters role={role} onApply={value => { setFilters(value); setReload(current => current + 1); }} />
-    {["admin", "sales_manager"].includes(role) && <ReportExport filters={filters} />}
+    {["admin", "sales_manager", "field_representative"].includes(role) && <ReportExport filters={filters} personal={role === "field_representative"} />}
     <div className="analytics-period"><span>{period} · UTC{filters.representative_id ? ` · User ID ${filters.representative_id}` : ""}{filters.product_id ? ` · Product ID ${filters.product_id}` : ""}{filters.interaction_type ? ` · ${filters.interaction_type.replace("_", " ")}` : ""}</span>
       {report && <span>Updated {new Date(report.as_of).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })} UTC</span>}
     </div>

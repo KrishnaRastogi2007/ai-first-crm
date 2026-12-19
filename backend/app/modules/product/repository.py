@@ -88,6 +88,11 @@ class ProductRepository:
             params,
         )
 
+    async def remove(self, product_id: int):
+        await self.db.execute(
+            text("DELETE FROM products WHERE id=:id"), {"id": product_id}
+        )
+
     async def commit(self):
         await self.db.commit()
 

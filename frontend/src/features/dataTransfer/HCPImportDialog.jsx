@@ -6,7 +6,7 @@ import "./dataTransfer.css";
 
 const template = "name,email,phone,organization,registration_number,registration_source,specializations\r\n";
 
-export default function HCPImportDialog({ onClose, onImported }) {
+export default function HCPImportDialog({ onClose, onImported, selfAssigned }) {
   const dialog = useRef(null);
   const [file, setFile] = useState(null);
   const [assignedTo, setAssignedTo] = useState("");
@@ -28,7 +28,7 @@ export default function HCPImportDialog({ onClose, onImported }) {
     try {
       const body = new FormData(); body.append("file", file);
       const params = new URLSearchParams({ preview: String(preview) });
-      if (assignedTo) params.set("assigned_to", assignedTo);
+      if (!selfAssigned && assignedTo) params.set("assigned_to", assignedTo);
       const response = await api(`hcps/import?${params}`, { method: "POST", body });
       setResult(response);
       if (!preview) onImported();
@@ -44,8 +44,8 @@ export default function HCPImportDialog({ onClose, onImported }) {
     </div>
     <form className="transfer-form" onSubmit={event => { event.preventDefault(); submit(true); }}>
       <label>CSV or Excel file<input type="file" accept=".csv,.xlsx" required disabled={busy} onChange={event => { setFile(event.target.files?.[0] ?? null); reset(); }} /></label>
-      <label>Assign to field representative (optional)<input type="number" min="1" max="2147483647" placeholder="User ID — leave blank for unassigned" value={assignedTo} disabled={busy} onChange={event => { setAssignedTo(event.target.value); reset(); }} /></label>
-      <button type="submit" disabled={!file || busy}><Upload size={16} /> {busy ? "Processing…" : "Validate file"}</button>
+      {selfAssigned ? <p>Imported HCPs will be assigned to your account automatically.</p> : <label>Assign to field representative (optional)<input type="number" min="1" max="2147483647" placeholder="User ID — leave blank for unassigned" value={assignedTo} disabled={busy} onChange={event => { setAssignedTo(event.target.value); reset(); }} /></label>}
+      <button className="transfer-validate" type="submit" disabled={!file || busy}><Upload size={19} /> {busy ? "Processing…" : "Validate file"}</button>
     </form>
     {error && <p className="transfer-error" role="alert">{error}</p>}
     {result && <section className="transfer-results" aria-live="polite">

@@ -167,7 +167,7 @@ class DataTransferService:
             issues=sorted(issues, key=lambda issue: issue.row),
         )
 
-    async def export(self, report_type, file_format, from_date, to_date):
+    async def export(self, report_type, file_format, from_date, to_date, owner_id=None):
         if (
             not date(2000, 1, 1) <= from_date <= to_date <= date(9999, 12, 30)
             or (to_date - from_date).days >= 366
@@ -189,7 +189,7 @@ class DataTransferService:
         max_rows = 2000 if file_format == "pdf" else MAX_REPORT_ROWS
         max_bytes = 5 * 1024 * 1024 if file_format == "pdf" else MAX_REPORT_BYTES
         for kind in types:
-            stream = await self.repository.report(kind, start, end)
+            stream = await self.repository.report(kind, start, end, owner_id=owner_id)
             rows = []
             try:
                 async for record in stream:

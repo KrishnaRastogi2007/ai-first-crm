@@ -40,6 +40,9 @@ export default defineConfig(({ mode }) => {
         }];
       },
     }],
-    server: { proxy: { "/api": "http://127.0.0.1:8000" } },
+    server: { proxy: {
+      "/api/v1/auth/browser": { target: apiOrigin || "http://127.0.0.1:8000", changeOrigin: true },
+      "/api": "http://127.0.0.1:8000",
+    } },
   };
 });

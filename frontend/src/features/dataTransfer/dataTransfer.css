@@ -8,6 +8,9 @@ dialog.transfer-dialog[open] { width:min(780px,calc(100vw - 32px)); max-height:9
 .transfer-form label,.analytics-export-form label { display:grid; gap:6px; font-weight:600; }
 .transfer-form input { min-width:0; width:100%; }
 .transfer-form button,.transfer-results button,.transfer-instructions button { display:inline-flex; align-items:center; justify-content:center; gap:8px; justify-self:start; }
+.transfer-form .transfer-validate { min-height:48px; padding:12px 22px; background:#08704f; border:1px solid #08704f; color:#fff; border-radius:8px; font-weight:700; font-size:15px; }
+.transfer-form .transfer-validate:hover:not(:disabled) { background:#07583f; color:#fff; }
+.transfer-form .transfer-validate:disabled { opacity:1; color:#496151; background:#e4eee8; border-color:#b9d0c1; }
 .transfer-results { margin-top:20px; display:grid; gap:12px; }
 .transfer-counts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
 .transfer-counts div { border:1px solid #d9e3ed; padding:12px; border-radius:8px; display:grid; gap:4px; }

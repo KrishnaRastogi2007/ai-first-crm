@@ -11,7 +11,7 @@ function dates(filters) {
   return [`${filters.month}-01`, end];
 }
 
-export default function ReportExport({ filters }) {
+export default function ReportExport({ filters, personal }) {
   const [report, setReport] = useState("interactions");
   const [format, setFormat] = useState("xlsx");
   const [busy, setBusy] = useState(false);
@@ -30,7 +30,7 @@ export default function ReportExport({ filters }) {
   }
 
   return <section className="analytics-export-panel">
-    <div><h2>Export reports</h2><p>{from_date} to {to_date} (UTC) · All accessible records in the selected period. Follow-ups use their due date.</p></div>
+    <div><h2>Export reports</h2><p>{from_date} to {to_date} (UTC) · {personal ? "Your interactions, samples and assigned follow-ups" : "All accessible records in the selected period"}. Follow-ups use their due date.</p></div>
     <form onSubmit={download} className="analytics-export-form">
       <label>Report<select value={report} disabled={busy} onChange={event => setReport(event.target.value)}><option value="interactions">Interactions</option><option value="samples">Sample distribution</option><option value="followups">Follow-ups</option><option value="combined">Combined report (all three)</option></select></label>
       <label>File format<select value={format} disabled={busy} onChange={event => setFormat(event.target.value)}><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV (.csv)</option><option value="pdf">PDF (.pdf)</option></select></label>
