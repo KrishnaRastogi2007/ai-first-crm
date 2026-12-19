@@ -28,6 +28,15 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str = Field(min_length=1)
 
+    ENABLE_VISIT_MAP: bool = False
+    ENABLE_VISIT_ADDRESS: bool = False
+    ENABLE_VISIT_ROAD_DISTANCE: bool = False
+    ENABLE_VISIT_ROUTE_PLANNER: bool = False
+    ENABLE_VISIT_TEAM_MAP: bool = False
+    VISIT_GOOGLE_API_KEY: SecretStr = SecretStr("")
+    ENABLE_GPS_CHECKIN: bool = False
+    GPS_CHECKIN_REQUIRED_FOR_VISIT: bool = False
+
     HCP_DEFAULT_COUNTRY_CODE: str = Field(default="+91", pattern=r"^\+[1-9][0-9]{0,2}$")
     WHATSAPP_BULK_ENABLED: bool = True
     WHATSAPP_PROVIDER: Literal["wa_link", "meta_cloud"] = "wa_link"

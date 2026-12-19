@@ -16,7 +16,13 @@ from app.api.v1.interactions import router as interaction_router
 from app.api.v1.users import router as users_router
 from app.api.v1.chat import router as chat_router
 
+from app.api.v1.system import router as system_router
+
+from app.api.v1.visit_maps import router as visit_maps_router
+
 api_router = APIRouter()
+api_router.include_router(visit_maps_router)
+api_router.include_router(system_router)
 api_router.include_router(analytics_router)
 api_router.include_router(data_transfer_router)
 api_router.include_router(mail_router)

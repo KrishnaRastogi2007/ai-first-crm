@@ -206,10 +206,10 @@ export default function AudioPanel({ record, onSave, hcpId = record?.hcp_id, use
     info(withdraw ? "Consent withdrawn." : "Draft rejected.");
   }
 
-  async function approve() {
+  async function approve(location) {
     if (!window.confirm("Apply the reviewed interaction fields and selected follow-ups?")) return;
     await run(async () => {
-      const result = await write(path + "/approve", { revision: draft.revision });
+      const result = await write(path + "/approve", { revision: draft.revision, ...location });
       setDraft({ ...draft, status: "approved", result, transcript: null, proposal: null, baseline: null, review: null });
       set(null);
       info("Reviewed changes saved.");

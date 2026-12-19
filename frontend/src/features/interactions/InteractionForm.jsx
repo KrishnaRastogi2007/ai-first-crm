@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useVisitCheckIn } from "./VisitCheckIn";
 import AudioPanel from "./AudioPanel";
 import SentimentField from "./SentimentField";
 import ProductPicker from "./ProductPicker";
@@ -128,6 +129,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
   const key = useRef(crypto.randomUUID());
   const [voiceSelected, setVoiceSelected] = useState(false);
   const showVoice = voiceOnly || voiceSelected;
+  const gps = useVisitCheckIn(showVoice ? null : kind, hcp?.id);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchStatus, setSearchStatus] = useState("");
@@ -177,7 +179,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
   }
   async function save(e) {
     e.preventDefault();
-    if (!hcp || busy || voiceBusy) return;
+    if (!hcp || busy || voiceBusy || gps.blocked) return;
     const pending = Array.from(e.currentTarget.querySelectorAll("[data-entry]"))
       .find(field => field.value.trim());
     if (pending) {
@@ -190,6 +192,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
       const created = await write(
           "interactions",
           {
+            ...gps.payload,
             hcp_id: hcp.id,
             subject,
             product_ids: products.map(product => product.id),
@@ -290,6 +293,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
                 ))}
               </select>
             </label>
+            {gps.control}
             <label>
               Date and time
               <input
@@ -400,7 +404,7 @@ export default function InteractionForm({ onSaved, onBusyChange, user, voiceOnly
               </div>
             ))}
           </fieldset>
-          <button className="primary" disabled={!hcp || busy || voiceBusy}>
+          <button className="primary" disabled={!hcp || busy || voiceBusy || gps.blocked}>
             Log manual interaction
           </button>
         </form>}

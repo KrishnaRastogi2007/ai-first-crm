@@ -156,6 +156,40 @@ async def test_voice_consent_scope_upload_limits_and_revocation(voice):
     assert (await client.get(admin_path, headers=rep)).json()["status"] == "withdrawn"
 
 
+async def test_voice_visit_requires_checkin_at_approval(voice, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "ENABLE_GPS_CHECKIN", True)
+    monkeypatch.setattr(settings, "GPS_CHECKIN_REQUIRED_FOR_VISIT", True)
+    client, _, _, hcps, auth, *_ = voice
+    rep, other, admin, compliance = auth
+    path = await register(client, hcps[0], rep)
+    draft = (await process(client, path, rep)).json()
+    edited = await review(client, path, rep, draft["revision"], {
+        "subject": "Clinic", "interaction_type": "visit",
+        "interaction_date": "2026-11-28T10:00:00Z",
+    }, [])
+    body = {"revision": edited.json()["revision"]}
+    url = path + "/approve"
+    assert (await client.post(url, headers=rep, json=body)).status_code == 422
+    gps = {"visit_latitude": 0, "visit_longitude": 77, "visit_location_accuracy_m": 5}
+    result = await client.post(url, headers=rep, json=body | gps)
+    iid = result.json()["interaction_id"]
+    url = f"interactions/{iid}"
+    assert (await client.get(url, headers=other)).status_code == 404
+    record = (await client.get(url, headers=compliance)).json()
+    assert gps.items() <= record.items() and record["location_captured_at"]
+    events = (await client.get("audit?action=INSERT", headers=admin)).json()
+    changes = next(e["changes"] for e in events
+                   if e["resource"] == "interactions" and e["record_id"] == iid)
+    assert changes["gps_verified"] is True and not gps.keys() & changes.keys()
+    patch = {"expected_updated_at": record["updated_at"], "interaction_type": "call"}
+    call = (await client.patch(url, headers=rep, json=patch)).json()
+    assert call["visit_latitude"] is None and call["location_captured_at"] is None
+    patch = {"expected_updated_at": call["updated_at"], "interaction_type": "visit"}
+    assert (await client.patch(url, headers=rep, json=patch)).status_code == 422
+
+
 async def test_voice_new_atomic_and_concurrent_approval(voice):
     client, sessions, users, hcps, auth, transcribe, extract = voice
     rep, other, admin, compliance = auth

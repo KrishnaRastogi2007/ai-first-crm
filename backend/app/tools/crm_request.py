@@ -3,6 +3,19 @@ import httpx
 from langchain_core.runnables import RunnableConfig
 
 from app.core.config import settings
+from app.modules.interaction.location import LOCATION_FIELDS
+
+
+def _without_location(value):
+    """Keep precise visit locations out of agent prompts and chat history."""
+    if isinstance(value, dict):
+        return {
+            key: _without_location(item)
+            for key, item in value.items() if key not in LOCATION_FIELDS
+        }
+    if isinstance(value, list):
+        return [_without_location(item) for item in value]
+    return value
 
 
 async def crm_request(config: RunnableConfig, method: str, path: str, **kwargs) -> dict:
@@ -24,7 +37,7 @@ async def crm_request(config: RunnableConfig, method: str, path: str, **kwargs) 
         result = response.json()
         if not isinstance(result, dict):
             return {"error": "Unexpected CRM response"}
-        return result
+        return _without_location(result)
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         message = {

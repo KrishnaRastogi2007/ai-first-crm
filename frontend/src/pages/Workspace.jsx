@@ -13,6 +13,8 @@ import AudioPanel from "../features/interactions/AudioPanel";
 import WhatsAppPanel, { WhatsAppIcon } from "../features/communication/WhatsAppPanel";
 import BulkWhatsApp from "../features/communication/BulkWhatsApp";
 import ProductPicker from "../features/interactions/ProductPicker";
+import { useVisitCheckIn, VisitLocation } from "../features/interactions/VisitCheckIn";
+import { VisitTools, VisitOverview } from "../features/interactions/VisitMaps";
 import InteractionForm from "../features/interactions/InteractionForm";
 import ReviewPanel from "../features/compliance/ReviewPanel";
 import SpecializationPicker from "../features/hcps/SpecializationPicker";
@@ -88,7 +90,7 @@ const singular = {
   followups: "follow-up",
 };
 
-function InteractionDetails({ record, canEdit, busy, onSummarize }) {
+function InteractionDetails({ record, internal, canEdit, busy, onSummarize }) {
   const details = record.details ?? {};
   const canSummarize = [record.notes, details.topics, details.outcomes, details.sentiment]
     .some(value => value?.trim()) || [record.discussed_products, details.attendees, details.materials, details.samples]
@@ -112,6 +114,7 @@ function InteractionDetails({ record, canEdit, busy, onSummarize }) {
         {show("interaction_date", record.interaction_date)} · HCP #
         {record.hcp_id}
       </p>
+      {internal && <><VisitLocation record={record} /><VisitTools key={record.id} record={record} /></>}
       {details.sentiment && <p>Observed sentiment: {label(details.sentiment)}</p>}
       <h3>Notes</h3>
       <p>{record.notes || "No notes recorded."}</p>
@@ -252,7 +255,14 @@ export default function Workspace({ page, title, user }) {
   const rows = page === "audit" ? result : result?.items,
     admin = user.role === "admin",
     manager = admin || user.role === "sales_manager";
+  const [editKind, setEditKind] = useState("");
+  const editGps = useVisitCheckIn(
+    mode === "edit" && page === "interactions" && record?.interaction_type !== "visit"
+      ? editKind : null,
+    record?.id,
+  );
   function close() {
+    setEditKind("");
     select(null);
     edit("");
     fail("");
@@ -285,8 +295,9 @@ export default function Workspace({ page, title, user }) {
   }
   async function submit(e) {
     e.preventDefault();
+    if (editGps.blocked) return;
     const raw = Object.fromEntries(new FormData(e.target));
-    const body = {};
+    const body = { ...editGps.payload };
     for (const [k, rawValue] of Object.entries(raw)) {
       if (k === "product_ids") {
         const previous = JSON.stringify((record?.discussed_products ?? []).map(product => product.id));
@@ -376,6 +387,7 @@ export default function Workspace({ page, title, user }) {
           </div>
         )}
       </div>
+      {page === "interactions" && internal && <VisitOverview key={JSON.stringify(rows?.map(r => r.id))} rows={rows ?? []} />}
       <div className="card tablecard workspace-table">
         <div className="toolbar">
           <h3>
@@ -662,6 +674,7 @@ export default function Workspace({ page, title, user }) {
             <>
               {page === "interactions" ? (
                 <InteractionDetails
+                  internal={internal}
                   record={record}
                   canEdit={editable}
                   busy={busy}
@@ -699,7 +712,8 @@ export default function Workspace({ page, title, user }) {
                       <thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead>
                       <tbody>{Object.entries(record.changes).map(([key, value]) => (
                         <tr key={key}><th scope="row">{label(key)}</th>
-                          {value?.changed ? <td colSpan={2}>Changed</td> : <>
+                          {key === "gps_verified" ? <td colSpan={2}>{value ? "Yes" : "No"}</td>
+                            : value?.changed ? <td colSpan={2}>Changed</td> : <>
                             <td>{auditValue(key, value?.old)}</td>
                             <td>{auditValue(key, value?.new)}</td>
                           </>}
@@ -804,6 +818,7 @@ export default function Workspace({ page, title, user }) {
                   {options[k] ? (
                     <select
                       name={k}
+                      onChange={k === "interaction_type" ? e => setEditKind(e.target.value) : undefined}
                       defaultValue={record?.[k] || options[k][0]}
                     >
                       {options[k].map((o) => (
@@ -858,6 +873,7 @@ export default function Workspace({ page, title, user }) {
                   )}
                 </label>
               ))}
+              {editGps.control}
               {page === "interactions" && mode === "edit" && (
                 <ProductPicker key={record.id} initial={record.discussed_products ?? []} disabled={busy} />
               )}
@@ -865,7 +881,7 @@ export default function Workspace({ page, title, user }) {
                 <SpecializationPicker selected={record?.specializations} legacy={record?.specialty}
                   admin={user.role === "admin"} disabled={busy} />
               )}
-              <button disabled={busy} className="primary">
+              <button disabled={busy || editGps.blocked} className="primary">
                 Save changes
               </button>
             </form>

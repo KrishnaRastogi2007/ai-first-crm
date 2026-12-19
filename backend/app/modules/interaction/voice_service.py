@@ -22,6 +22,9 @@ from app.modules.followup.schemas import FollowUpResponse
 from app.modules.hcp.repository import HCPRepository
 from app.modules.interaction.models import Interaction, VoiceDraft
 from app.modules.interaction.repository import InteractionRepository
+from app.modules.interaction.location import (
+    LOCATION_FIELDS, VisitLocation, visit_location,
+)
 from app.modules.interaction.schemas import InteractionResponse
 from app.modules.interaction.voice_repository import OPEN_STATUSES, VoiceRepository
 from app.modules.interaction.voice_schemas import (
@@ -194,7 +197,9 @@ class VoiceService:
     async def _baseline(self, record: Interaction | None, user: Users) -> dict:
         if record is None:
             return {"interaction": None, "followups": [], "followups_truncated": False}
-        values = InteractionResponse.model_validate(record).model_dump(mode="json")
+        values = InteractionResponse.model_validate(record).model_dump(
+            mode="json", exclude=LOCATION_FIELDS,
+        )
         # Draft snapshots never duplicate a legacy transcript.
         if values["details"]:
             values["details"].pop("transcript", None)
@@ -324,7 +329,9 @@ class VoiceService:
         await self.repository.audit(draft, action, user.id)
         await self.db.commit()
 
-    async def approve(self, user: Users, draft_id: int, revision: int) -> VoiceApproval:
+    async def approve(
+        self, user: Users, draft_id: int, revision: int, location: VisitLocation,
+    ) -> VoiceApproval:
         draft = await self._owned(draft_id, user.id, lock=True)
         interaction = await self._scope(user, draft.hcp_id, draft.target_id, lock=True)
         if draft.status == "approved":
@@ -350,6 +357,10 @@ class VoiceService:
             raise HTTPException(422, "Confirm the subject, interaction type and meeting date")
 
         _require_distinct_notes(fields, interaction)
+        kind = fields.get("interaction_type")
+        if kind is None:
+            kind = interaction.interaction_type
+        fields.update(visit_location(kind, location, interaction))
         await self.db.execute(text("SELECT set_config('crm.source', 'voice_review', true)"))
         if interaction is None:
             interaction = Interaction(hcp_id=draft.hcp_id, user_id=user.id)

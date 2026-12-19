@@ -1,5 +1,32 @@
 # CRM backend
 
+## GPS visit check-in
+
+Apply Alembic revision `bd8c219374ef` before starting the updated API, even with
+GPS off. Deploy the updated frontend once. After that, restart the API with
+the desired flags and reload the CRM. Signed-in clients fetch
+`GET /api/v1/system/features` on startup.
+
+| ENABLE_GPS_CHECKIN | GPS_CHECKIN_REQUIRED_FOR_VISIT | Visit policy |
+| --- | --- | --- |
+| false | either | Hide capture and ignore incoming GPS |
+| true | false | Allow visits with or without a location |
+| true | true | Require coordinates for new visits and conversions to Visit |
+
+Use HTTPS or localhost. Capture is user-initiated. In voice entry, save the
+review first and capture before approval. AI chat cannot capture a device
+location. Use the interaction form when a visit requires GPS.
+Turning capture off retains historical locations. Editing an older visit's
+notes does not require a new capture. Changing a visit to another type clears
+the location.
+
+The audit flag `gps_verified` means both coordinates were supplied at creation.
+Browser readings can be inaccurate or spoofed. There is no proximity check
+against a clinic address. Opening the location link shares coordinates with
+Google Maps. Interaction read permissions also apply to location fields.
+
+## Setup
+
 Use Python 3.13, PostgreSQL 17 and the dependencies in `requirements.txt`.
 Copy `.env.example` to `.env` and set database credentials, two independent JWT secrets, the app environment and the API URL. Set `API_BASE_URL` to the backend origin as reachable by the AI tools. Production requires HTTPS.
 

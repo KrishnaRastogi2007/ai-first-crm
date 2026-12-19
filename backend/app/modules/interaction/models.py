@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, Uuid, func
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import JSON
 
@@ -32,6 +32,13 @@ class Interaction(Base):
     meeting_summary: Mapped[str | None] = mapped_column(Text)
     discussed_products: Mapped[list[dict] | None] = mapped_column(JSON(none_as_null=True))
     details: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+
+    visit_latitude: Mapped[float | None] = mapped_column(Float)
+    visit_longitude: Mapped[float | None] = mapped_column(Float)
+    visit_location_accuracy_m: Mapped[float | None] = mapped_column(Float)
+    location_captured_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
     interaction_date: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True

@@ -1,0 +1,26 @@
+.visit-gps {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0.55rem;
+  padding: 1rem;
+  min-width: 0;
+  border: 1px solid #a3c8e9;
+  border-radius: 12px;
+  background: #f1f7ff;
+  color: #17375b;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.visit-gps strong, .visit-gps a, .visit-gps-actions, .visit-gps-actions button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.visit-gps-actions { flex-wrap: wrap; }
+.visit-gps-actions button:first-child {
+  background: #134fa3;
+  color: white;
+  white-space: normal;
+}
+.visit-gps a { width: fit-content; color: #114e9d; font-weight: 700; }
+.visit-gps [role="alert"] { color: #9e2319; }

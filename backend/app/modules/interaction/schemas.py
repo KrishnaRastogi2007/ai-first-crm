@@ -3,6 +3,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
+from app.modules.interaction.location import LocationInput, VisitLocation
+
 InteractionType = Annotated[
     Literal["meeting", "call", "email", "visit", "video_call", "other"],
     BeforeValidator(lambda value: value.strip().lower() if isinstance(value, str) else value),
@@ -71,7 +73,7 @@ class DiscussedProduct(BaseModel):
     name: str
 
 
-class InteractionCreate(BaseModel):
+class InteractionCreate(LocationInput):
     model_config = ConfigDict(str_strip_whitespace=True)
     hcp_id: int = Field(gt=0)
     interaction_type: InteractionType
@@ -91,7 +93,7 @@ class InteractionCreate(BaseModel):
         return self
 
 
-class InteractionResponse(BaseModel):
+class InteractionResponse(VisitLocation):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -108,7 +110,7 @@ class InteractionResponse(BaseModel):
     updated_at: datetime
 
 
-class InteractionPatch(BaseModel):
+class InteractionPatch(LocationInput):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     expected_updated_at: AwareDatetime
     product_ids: ProductIDs | None = None

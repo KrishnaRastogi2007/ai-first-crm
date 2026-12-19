@@ -1,3 +1,4 @@
+import { useVisitCheckIn } from "./VisitCheckIn";
 import ProductPicker from "./ProductPicker";
 import React, { useState } from "react";
 import { formatLabel } from "../../utils/formatLabel";
@@ -259,6 +260,10 @@ export default function VoiceDraftReview({ draft, user, busy, onReview, onApprov
       },
     })),
   ]);
+  const gps = useVisitCheckIn(
+    old?.interaction_type !== "visit" ? draft.review?.interaction?.interaction_type : null,
+    draft.id,
+  );
   const [dirty, setDirty] = useState(!draft.review);
   const [error, setError] = useState("");
   const evidence = {
@@ -361,9 +366,11 @@ export default function VoiceDraftReview({ draft, user, busy, onReview, onApprov
         }}>Add follow-up</button>
       </fieldset>
       {error && <p role="alert">{error}</p>}
+      {!dirty && gps.control}
       <div className="actions">
         <button type="submit" disabled={busy || !dirty}>Save review</button>
-        <button type="button" className="primary" disabled={busy || dirty || !draft.review} onClick={onApprove}>
+        <button type="button" className="primary" disabled={busy || dirty || !draft.review || gps.blocked}
+          onClick={() => onApprove(gps.payload)}>
           Approve and apply
         </button>
       </div>

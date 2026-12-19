@@ -4,7 +4,7 @@ const productionPolicy = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self'",
-  "img-src 'self' data:",
+  "img-src 'self' data: https://tile.openstreetmap.org",
   "media-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",

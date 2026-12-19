@@ -2,6 +2,7 @@ from fastapi import HTTPException
 from hashlib import sha256
 
 from app.modules.hcp.repository import HCPRepository
+from app.modules.interaction.location import LOCATION_FIELDS, visit_location
 from app.modules.interaction.models import Interaction
 from app.modules.interaction.repository import InteractionRepository
 from app.modules.interaction.schemas import InteractionCreate, InteractionPatch
@@ -67,7 +68,12 @@ class InteractionService:
         if idempotency_key:
             key = sha256(f"{user_id}:{idempotency_key}".encode()).hexdigest()
             # Preserve request hashes produced before structured visit details existed.
-            omitted = set()
+            # Do not hash a server-generated capture timestamp.
+            omitted = {
+                field for field in LOCATION_FIELDS
+                if interaction_data.interaction_type != "visit"
+                or getattr(interaction_data, field) is None
+            }
             if interaction_data.details is None:
                 omitted.add("details")
             if not interaction_data.followups:
@@ -84,6 +90,7 @@ class InteractionService:
                     raise HTTPException(409, "Request key was used with different interaction data")
                 return previous
         interaction = Interaction(
+            **visit_location(interaction_data.interaction_type, interaction_data),
             request_key=key,
             request_hash=digest,
             hcp_id=interaction_data.hcp_id,
@@ -111,6 +118,12 @@ class InteractionService:
         if interaction is None:
             return None
 
+        location = visit_location(
+            interaction_data.interaction_type, interaction_data, interaction,
+            changed_hcp=interaction.hcp_id != interaction_data.hcp_id,
+        )
+        for field, value in location.items():
+            setattr(interaction, field, value)
         interaction.hcp_id = interaction_data.hcp_id
         interaction.interaction_type = interaction_data.interaction_type
         interaction.subject = interaction_data.subject
@@ -150,9 +163,17 @@ class InteractionService:
             raise HTTPException(404, "Interaction Not Found")
         if current.hcp_id != hcp_id or current.updated_at != patch.expected_updated_at:
             raise HTTPException(409, "Interaction changed. Read the latest version before editing")
-        fields = patch.model_dump(exclude_unset=True, exclude={"expected_updated_at"})
-        if not fields or any(value is None and key != "notes" for key, value in fields.items()):
+        fields = patch.model_dump(
+            exclude_unset=True, exclude=LOCATION_FIELDS | {"expected_updated_at"}
+        )
+        location = visit_location(
+            patch.interaction_type or current.interaction_type, patch, current,
+        )
+        if (not fields and not location) or any(
+            value is None and key != "notes" for key, value in fields.items()
+        ):
             raise HTTPException(422, "Provide at least one valid field to edit")
+        fields.update(location)
         if "product_ids" in fields:
             current.discussed_products = await self._discussed_products(
                 fields.pop("product_ids"), current.discussed_products,

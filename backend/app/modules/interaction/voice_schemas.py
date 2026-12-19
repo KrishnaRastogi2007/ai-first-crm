@@ -7,6 +7,7 @@ from pydantic import (
 )
 
 from app.modules.followup.schemas import FollowUpStatus
+from app.modules.interaction.location import LocationInput
 from app.modules.interaction.schemas import Sentiment, InteractionType, VoiceFact, clean_voice_text
 
 DraftStatus = Literal["consented", "processing", "draft", "approved", "rejected", "withdrawn", "failed", "expired"]
@@ -149,6 +150,10 @@ class ReviewedFollowUp(VoicePayload):
 
 class VoiceRevision(VoicePayload):
     revision: int = Field(strict=True, ge=1, le=2147483647)
+
+
+class VoiceApprovalInput(VoiceRevision, LocationInput):
+    pass
 
 
 class VoiceReview(VoiceRevision):

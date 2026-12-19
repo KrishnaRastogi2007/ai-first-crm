@@ -16,7 +16,8 @@ from app.integrations.llm import LLMProviderError, groq_client
 from app.integrations.transcription import MAX_AUDIO_BYTES, InvalidRecording, validate_recording
 from app.modules.auth.models import Users
 from app.modules.interaction.voice_schemas import (
-    ConsentRegistration, VoiceApproval, VoiceDraftResponse, VoiceDraftSummary, VoiceReview, VoiceRevision,
+    ConsentRegistration, VoiceApproval, VoiceApprovalInput, VoiceDraftResponse,
+    VoiceDraftSummary, VoiceReview,
 )
 from app.modules.interaction.voice_service import VoiceService
 
@@ -91,10 +92,11 @@ async def edit_voice_draft(
 
 @router.post("/voice-drafts/{draft_id}/approve", response_model=VoiceApproval, dependencies=[Depends(private)])
 async def approve_voice_draft(
-    draft_id: DraftId, data: VoiceRevision, user: Users = Depends(get_current_user),
+    draft_id: DraftId, data: VoiceApprovalInput,
+    user: Users = Depends(get_current_user),
     service: VoiceService = Depends(get_voice_service),
 ):
-    return await service.approve(user, draft_id, data.revision)
+    return await service.approve(user, draft_id, data.revision, data)
 
 
 @router.post("/voice-drafts/{draft_id}/reject", status_code=204)

@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
 } from "lucide-react";
 import Login from "./features/auth/Login";
+import { FeatureProvider } from "./app/FeatureFlags";
 import Workspace from "./pages/Workspace";
 import ChatPanel from "./components/ai/ChatPanel";
 import Products from "./features/compliance/Products";
@@ -66,7 +67,7 @@ export default function App() {
       </>}
     </section>
   </main>;
-  return user ? <Shell key={user.id} user={user} /> : <Login />;
+  return user ? <FeatureProvider key={user.id}><Shell user={user} /></FeatureProvider> : <Login />;
 }
 function Shell({ user }) {
   const [logoutError, setLogoutError] = useState("");
