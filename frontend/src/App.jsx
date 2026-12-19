@@ -12,6 +12,7 @@ import {
   CircleUser,
   LogOut,
   Menu,
+  LayoutDashboard,
 } from "lucide-react";
 import Login from "./features/auth/Login";
 import Workspace from "./pages/Workspace";
@@ -19,12 +20,14 @@ import ChatPanel from "./components/ai/ChatPanel";
 import Products from "./features/compliance/Products";
 import MailDelivery from "./features/mail/MailDelivery";
 import WhatsAppTemplates from "./features/communication/WhatsAppTemplates";
+import AnalyticsDashboard from "./features/analytics/AnalyticsDashboard";
 import Account from "./features/account/Account";
 import ChatHistory from "./features/account/ChatHistory";
 import AccountSettings from "./features/account/AccountSettings";
 import { logout } from "./app/api";
 import { formatLabel } from "./utils/formatLabel";
 const sections = [
+  ["analytics", "Dashboard", LayoutDashboard],
   ["hcps", "HCP Directory", ContactRound],
   ["interactions", "Interactions", NotebookPen],
   ["followups", "Follow-ups", CalendarCheck],
@@ -47,8 +50,9 @@ export default function App() {
   return user ? <Shell key={user.id} user={user} /> : <Login />;
 }
 function Shell({ user }) {
+  const canViewAnalytics = ["admin", "sales_manager"].includes(user.role);
   const [page, go] = useState(
-      user.role === "compliance_officer" ? "account" : "hcps",
+      canViewAnalytics ? "analytics" : user.role === "compliance_officer" ? "account" : "hcps",
     ),
     [menu, setMenu] = useState(false),
     [accountPage, setAccountPage] = useState(readAccountPage);
@@ -63,12 +67,13 @@ function Shell({ user }) {
       id === "account" ||
       (user.role === "compliance_officer" && ["audit", "hcps", "interactions", "followups", "users", "products", "mail"].includes(id)) ||
       (user.role !== "compliance_officer" &&
+        (id !== "analytics" || canViewAnalytics) &&
         (!["audit", "mail", "whatsapp-templates"].includes(id) || user.role === "admin") &&
         (id !== "users" || ["admin", "sales_manager"].includes(user.role))),
   );
   const title = allowed.find(([id]) => id === activePage)[1];
   return (
-    <div className="shell">
+    <div className={`shell${activePage === "analytics" ? " analytics-shell" : ""}`}>
       <aside id="workspace-navigation" className={menu ? "open" : ""}>
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">SVR</span> SVR CRM
@@ -100,7 +105,7 @@ function Shell({ user }) {
           </button>
         </div>
       </aside>
-      <main className="content">
+      <main className={`content${activePage === "analytics" ? " analytics-content" : ""}`}>
         <header className="mobile-header">
           <button
             className="mobile"
@@ -120,6 +125,8 @@ function Shell({ user }) {
               : accountPage && accountPage !== "#/account"
               ? <AccountSettings key={accountPage} phonePage={accountPage === "#/account/phone"} />
               : <Account />
+          ) : activePage === "analytics" && canViewAnalytics ? (
+            <AnalyticsDashboard />
           ) : activePage === "products" ? (
             <Products role={user.role} />
           ) : activePage === "mail" ? (
