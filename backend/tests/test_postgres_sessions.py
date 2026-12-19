@@ -76,6 +76,7 @@ async def test_browser_cookie_session(monkeypatch):
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     email = f"{uuid4()}@example.com"
     password = "Browser-test-password8"
+    other_email = f"{uuid4()}@example.com"
     origin = "https://crm.example.test"
     monkeypatch.setattr(browser_session, "settings", SimpleNamespace(
         APP_ENV="production", CORS_ALLOWED_ORIGINS=[origin], API_BASE_URL="https://api.example.test",
@@ -89,8 +90,10 @@ async def test_browser_cookie_session(monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_db, test_db)
     try:
         async with sessions.begin() as db:
-            user = Users(name="Browser session test", email=email, password_hash=await hash_password(password))
-            db.add(user)
+            encoded = await hash_password(password)
+            user = Users(name="Browser session test", email=email, password_hash=encoded, role="sales_manager")
+            other = Users(name="Other browser session", email=other_email, password_hash=encoded, role="field_representative")
+            db.add_all([user, other])
         path = "/api/v1/auth/browser"
         headers = {"Origin": origin, "X-CRM-Session": "1"}
         async with AsyncClient(transport=ASGITransport(app=app, client=("192.0.2.84", 12345)),
@@ -119,5 +122,20 @@ async def test_browser_cookie_session(monkeypatch):
             assert logout.status_code == 204 and "max-age=0" in logout.headers["set-cookie"].lower()
             assert (await client.get("/api/v1/users/me", headers={"Authorization": "Bearer " + signed_in_again.json()["access_token"]})).status_code == 401
             assert (await client.post(path + "/refresh", headers=headers)).status_code == 401
+            # Multiple accounts in different tabs share one browser cookie jar.
+            first_path = f"{path}/{uuid4()}"
+            second_path = f"{path}/{uuid4()}"
+            for tab_path, identity in ((first_path, email), (second_path, other_email)):
+                signed_in = await client.post(tab_path + "/login", data={"username": identity, "password": password}, headers=headers)
+                assert signed_in.status_code == 200, signed_in.text
+                assert f"Path={tab_path}/" in signed_in.headers["set-cookie"]
+            for tab_path, role in ((first_path, "sales_manager"), (second_path, "field_representative")):
+                restored = await client.post(tab_path + "/refresh", headers=headers)
+                assert restored.status_code == 200, restored.text
+                profile = await client.get("/api/v1/users/me", headers={"Authorization": "Bearer " + restored.json()["access_token"]})
+                assert profile.json()["role"] == role
+            assert (await client.post(first_path + "/logout", headers=headers)).status_code == 204
+            assert (await client.post(first_path + "/refresh", headers=headers)).status_code == 401
+            assert (await client.post(second_path + "/refresh", headers=headers)).status_code == 200
     finally:
         await engine.dispose()

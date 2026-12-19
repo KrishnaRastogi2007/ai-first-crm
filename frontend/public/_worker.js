@@ -1,8 +1,4 @@
-const sessionPaths = new Set([
-  "/api/v1/auth/browser/login",
-  "/api/v1/auth/browser/refresh",
-  "/api/v1/auth/browser/logout",
-]);
+const sessionPath = /^\/api\/v1\/auth\/browser\/(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/)?(?:login|refresh|logout)$/;
 
 function error(message, status) {
   return Response.json({ error: { message } }, { status, headers: { "Cache-Control": "no-store" } });
@@ -11,7 +7,7 @@ function error(message, status) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!sessionPaths.has(url.pathname)) return env.ASSETS.fetch(request);
+    if (!sessionPath.test(url.pathname)) return env.ASSETS.fetch(request);
     if (request.method !== "POST") return error("Method not allowed", 405);
     if (request.headers.get("Origin") !== url.origin || request.headers.get("X-CRM-Session") !== "1") {
       return error("Invalid browser session request", 403);

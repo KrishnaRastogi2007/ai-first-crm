@@ -1,22 +1,24 @@
 import { store, setUser } from "./store";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
-const SESSION_HINT = "svr-crm-browser-session";
+const TAB_SESSION = "svr-crm-tab-session";
 
 let tokens = null;
 let refresh = null;
 let session = new AbortController();
+let browserId = readBrowserId();
 
-function setSessionHint(value) {
-  try {
-    if (value) localStorage.setItem(SESSION_HINT, value);
-    else localStorage.removeItem(SESSION_HINT);
-  } catch { /* Browser storage can be disabled; cookie remains authoritative. */ }
+function readBrowserId() {
+  try { return sessionStorage.getItem(TAB_SESSION); }
+  catch { return null; }
 }
 
-function hasSessionHint() {
-  try { return Boolean(localStorage.getItem(SESSION_HINT)); }
-  catch { return true; }
+function setBrowserId(value) {
+  browserId = value;
+  try {
+    if (value) sessionStorage.setItem(TAB_SESSION, value);
+    else sessionStorage.removeItem(TAB_SESSION);
+  } catch { /* Keep the current tab working if persistent storage is unavailable. */ }
 }
 
 function resetMemory() {
@@ -29,15 +31,9 @@ function resetMemory() {
 
 export function clearSession() {
   resetMemory();
-  setSessionHint(null);
+  setBrowserId(null);
   try { sessionStorage.removeItem("svr-crm-active-page"); } catch { /* Optional preference. */ }
 }
-
-// A login or sign-out in another tab changes the browser-wide cookie.
-// Reload those tabs so a previous user's profile cannot be paired with a new token.
-window.addEventListener("storage", event => {
-  if (event.key === SESSION_HINT && event.oldValue !== event.newValue) window.location.reload();
-});
 
 async function send(path, init, token) {
   const { responseType, browserSession, ...request } = init;
@@ -83,12 +79,13 @@ async function send(path, init, token) {
 
 // Rotating refresh tokens are shared through a cookie. Serialize session operations
 // across browser tabs where Web Locks is available to prevent refresh-token replay.
-function withSessionLock(operation) {
-  return navigator.locks?.request ? navigator.locks.request("svr-crm-session", operation) : operation();
+function withSessionLock(id, operation) {
+  return navigator.locks?.request ? navigator.locks.request(`svr-crm-session-${id}`, operation) : operation();
 }
 
-async function browserRequest(action, body) {
-  const result = await withSessionLock(() => send(`auth/browser/${action}`, {
+async function browserRequest(action, body, id = browserId) {
+  if (!id) throw Object.assign(new Error("Session expired. Sign in again."), { status: 401 });
+  const result = await withSessionLock(id, () => send(`auth/browser/${id}/${action}`, {
     method: "POST", browserSession: true, body,
   }));
   if (action !== "logout" && typeof result?.access_token !== "string") {
@@ -139,7 +136,7 @@ async function loadProfile(signal) {
 export async function restoreSession() {
   // A password-reset link must reach the public reset form even in a signed-in browser.
   if (new URLSearchParams(window.location.hash.slice(1)).has("token")) return;
-  if (!hasSessionHint()) return;
+  if (!browserId) return;
   const { signal } = session;
   try {
     await refreshAccess(tokens, signal);
@@ -156,10 +153,12 @@ export async function restoreSession() {
 export async function login(email, password) {
   resetMemory();
   const { signal } = session;
-  const issued = await browserRequest("login", new URLSearchParams({ username: email, password }));
+  // Each explicit login gets a new cookie path, including in a duplicated tab.
+  const id = crypto.randomUUID();
+  const issued = await browserRequest("login", new URLSearchParams({ username: email, password }), id);
   if (signal.aborted) return;
   tokens = issued;
-  setSessionHint(globalThis.crypto?.randomUUID?.() ?? String(Date.now()));
+  setBrowserId(id);
   await loadProfile(signal);
 }
 
