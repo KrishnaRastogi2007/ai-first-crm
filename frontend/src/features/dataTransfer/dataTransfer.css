@@ -1,0 +1,22 @@
+dialog.transfer-dialog[open] { width:min(780px,calc(100vw - 32px)); max-height:90vh; overflow:auto; padding:24px; border:1px solid #dbe1e8; border-radius:14px; background:#fff; color:#142235; box-shadow:none; }
+.transfer-dialog::backdrop { background:#0a152a99; }
+.transfer-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+.transfer-heading h2,.transfer-results h3,.analytics-export-panel h2 { margin:0; }
+.transfer-heading p,.transfer-instructions p,.transfer-results p { margin:8px 0; color:#46566b; line-height:1.5; }
+.transfer-instructions { background:#f4f7fa; border:1px solid #dae2eb; border-radius:10px; padding:14px; margin:16px 0; }
+.transfer-form { display:grid; gap:14px; }
+.transfer-form label,.analytics-export-form label { display:grid; gap:6px; font-weight:600; }
+.transfer-form input { min-width:0; width:100%; }
+.transfer-form button,.transfer-results button,.transfer-instructions button { display:inline-flex; align-items:center; justify-content:center; gap:8px; justify-self:start; }
+.transfer-results { margin-top:20px; display:grid; gap:12px; }
+.transfer-counts { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.transfer-counts div { border:1px solid #d9e3ed; padding:12px; border-radius:8px; display:grid; gap:4px; }
+.transfer-counts strong { font-size:22px; }.transfer-counts span { font-size:12px; color:#46566b; }
+.transfer-issues { max-height:250px; overflow:auto; }.transfer-issues table { width:100%; min-width:300px; }.transfer-issues td { white-space:normal; overflow-wrap:anywhere; }
+.transfer-error { color:#a42323; font-weight:600; }.transfer-export-error { color:#ffb4b4!important; }
+.analytics-export-panel { background:#202020; border:1px solid #414141; border-radius:12px; padding:18px; display:grid; gap:12px; color:#fff; }
+.analytics-export-panel h2 { font-size:19px; }.analytics-export-panel p { margin:5px 0 0; color:#c5c5c5; font-size:13px; }
+.analytics-export-form { display:flex; align-items:end; flex-wrap:wrap; gap:12px; }.analytics-export-form label { flex:1; min-width:150px; font-size:13px; }
+.analytics-export-form select { background:#292929; color:#fff; border:1px solid #666; border-radius:7px; min-height:42px; width:100%; }
+.analytics-export-form button { display:inline-flex; align-items:center; justify-content:center; gap:8px; background:#fff; color:#161616; border:1px solid #fff; min-height:42px; border-radius:7px; font-weight:600; }
+@media(max-width:550px) { .transfer-counts { grid-template-columns:repeat(2,1fr); }dialog.transfer-dialog[open] { padding:16px; }.analytics-export-form button { width:100%; } }

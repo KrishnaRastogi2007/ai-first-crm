@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 from app.api.v1.analytics import router as analytics_router
+from app.api.v1.data_transfer import router as data_transfer_router
 from app.api.v1.compliance import router as compliance_router
 from app.api.v1.products import router as products_router
 from app.api.v1.mail import router as mail_router
@@ -16,6 +17,7 @@ from app.api.v1.chat import router as chat_router
 
 api_router = APIRouter()
 api_router.include_router(analytics_router)
+api_router.include_router(data_transfer_router)
 api_router.include_router(mail_router)
 api_router.include_router(compliance_router)
 api_router.include_router(products_router)

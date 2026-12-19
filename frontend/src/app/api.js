@@ -17,6 +17,7 @@ export function clearSession() {
 }
 
 async function send(path, init, token) {
+  const { responseType, ...request } = init;
   const headers = new Headers(init.headers);
 
   if (token) headers.set("Authorization", "Bearer " + token);
@@ -25,13 +26,14 @@ async function send(path, init, token) {
     headers.set("Content-Type", "application/json");
 
   const r = await fetch(API_BASE_URL + (path.startsWith("v2/") ? "/api/" : "/api/v1/") + path, {
-    ...init,
+    ...request,
     headers,
     redirect: "error",
     cache: "no-store",
     credentials: "omit",
   });
 
+  if (r.ok && responseType === "blob") return r.blob();
   const data = r.status === 204 ? null : await r.json().catch(() => null);
 
   if (!r.ok)

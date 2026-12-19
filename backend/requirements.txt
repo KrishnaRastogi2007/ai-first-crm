@@ -35,6 +35,8 @@ click==8.5.1
     # via uvicorn
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
+defusedxml==0.7.1
+    # via -r backend/requirements.in
 distro==1.9.0
     # via
     #   groq
@@ -43,6 +45,8 @@ dnspython==2.9.2
     # via email-validator
 email-validator==2.4.0
     # via pydantic
+et-xmlfile==2.0.0
+    # via openpyxl
 fastapi==0.165.0
     # via -r backend/requirements.in
 greenlet==3.5.6
@@ -113,6 +117,8 @@ mako==1.4.3
     # via alembic
 markupsafe==3.0.4
     # via mako
+openpyxl==3.1.5
+    # via -r backend/requirements.in
 opentelemetry-api==1.45.2
     # via fastapi
 orjson==3.13.0

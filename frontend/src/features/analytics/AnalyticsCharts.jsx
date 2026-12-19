@@ -15,10 +15,10 @@ export function ProductTrend({ products, weekLabels }) {
       <div className="analytics-product-list">
         {products.map(product => <div className="analytics-product" key={product.product_id}>
           <div className="analytics-product-name"><strong>{product.name}</strong><small>Product ID {product.product_id}</small></div>
-          <div className="analytics-track" role="img" aria-label={`${product.name}: ${product.discussions} discussions. ${product.weeks.map((count, i) => `Days ${weekLabels[i]}: ${count}`).join(", ")}`}>
+          <div className="analytics-track" role="img" aria-label={`${product.name}: ${product.discussions} discussions. ${product.weeks.map((count, i) => `${weekLabels[i]}: ${count}`).join(", ")}`}>
             <div className="analytics-product-bar" style={{ width: `${product.discussions / maximum * 100}%` }}>
               {product.weeks.map((count, index) => count > 0 && <span key={index}
-                title={`Days ${weekLabels[index]}: ${number.format(count)}`}
+                title={`${weekLabels[index]}: ${number.format(count)}`}
                 style={{ flex: count, background: weekShades[index] }} />)}
             </div>
           </div>
@@ -26,9 +26,9 @@ export function ProductTrend({ products, weekLabels }) {
         </div>)}
       </div>
       <div className="analytics-legend" aria-label="Weekly segments">
-        {weekLabels.map((label, index) => <span key={label}><i style={{ background: weekShades[index] }} /> Days {label}</span>)}
+        {weekLabels.map((label, index) => <span key={label}><i style={{ background: weekShades[index] }} /> {label}</span>)}
       </div>
-    </> : <p className="analytics-empty">No product discussions in this month.</p>}
+    </> : <p className="analytics-empty">No product discussions in this period.</p>}
   </section>;
 }
 
@@ -42,7 +42,7 @@ export function SentimentChart({ sentiment }) {
     return `${entry.color} ${from}% ${progress}%`;
   });
   return <section className="analytics-card analytics-sentiment" aria-labelledby="sentiment-heading">
-    <header className="analytics-chart-heading"><div><h2 id="sentiment-heading">Sentiment breakdown</h2><p>Recorded HCP feedback this month</p></div></header>
+    <header className="analytics-chart-heading"><div><h2 id="sentiment-heading">Sentiment breakdown</h2><p>Recorded HCP feedback in the selected period</p></div></header>
     <div className="analytics-sentiment-chart">
       <div className="analytics-donut" role="img" aria-label={`${number.format(recorded)} recorded sentiments. ${entries.map(entry => `${entry.key}: ${entry.value}`).join(", ")}`}
         style={{ background: recorded ? `conic-gradient(${segments.join(",")})` : "#333333" }}>
@@ -53,7 +53,7 @@ export function SentimentChart({ sentiment }) {
       </div>
     </div>
     <p className="analytics-chart-note">{number.format(sentiment.unrecorded)} interactions without recorded sentiment</p>
-    {!recorded && <p className="analytics-empty">No sentiment has been recorded for this month.</p>}
+    {!recorded && <p className="analytics-empty">No sentiment has been recorded for this period.</p>}
   </section>;
 }
 
@@ -69,7 +69,7 @@ export function RepLeaderboard({ representatives }) {
         <div className="analytics-rep-metric"><div className="analytics-track" aria-hidden="true"><span className="analytics-meetings-color" style={{ width: `${rep.meetings / maximum * 100}%` }} /></div><strong>{number.format(rep.meetings)}</strong></div>
         <div className="analytics-rep-metric"><div className="analytics-track" aria-hidden="true"><span className="analytics-completions-color" style={{ width: `${rep.completed_followups / maximum * 100}%` }} /></div><strong>{number.format(rep.completed_followups)}</strong></div>
       </div>)}
-    </div> : <p className="analytics-empty">No representative activity in this month.</p>}
-    <p className="analytics-chart-note">Completions are counted from recorded status changes by the representative; each follow-up is counted once per representative per month.</p>
+    </div> : <p className="analytics-empty">No representative activity in this period.</p>}
+    <p className="analytics-chart-note">Completions are counted from recorded status changes by the representative; each follow-up is counted once per representative per reporting period.</p>
   </section>;
 }

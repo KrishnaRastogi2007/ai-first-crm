@@ -50,7 +50,7 @@ export default function App() {
   return user ? <Shell key={user.id} user={user} /> : <Login />;
 }
 function Shell({ user }) {
-  const canViewAnalytics = ["admin", "sales_manager"].includes(user.role);
+  const canViewAnalytics = ["admin", "sales_manager", "field_representative", "compliance_officer"].includes(user.role);
   const [page, go] = useState(
       canViewAnalytics ? "analytics" : user.role === "compliance_officer" ? "account" : "hcps",
     ),
@@ -65,7 +65,7 @@ function Shell({ user }) {
   const allowed = sections.filter(
     ([id]) =>
       id === "account" ||
-      (user.role === "compliance_officer" && ["audit", "hcps", "interactions", "followups", "users", "products", "mail"].includes(id)) ||
+      (user.role === "compliance_officer" && ["analytics", "audit", "hcps", "interactions", "followups", "users", "products", "mail"].includes(id)) ||
       (user.role !== "compliance_officer" &&
         (id !== "analytics" || canViewAnalytics) &&
         (!["audit", "mail", "whatsapp-templates"].includes(id) || user.role === "admin") &&
@@ -126,7 +126,7 @@ function Shell({ user }) {
               ? <AccountSettings key={accountPage} phonePage={accountPage === "#/account/phone"} />
               : <Account />
           ) : activePage === "analytics" && canViewAnalytics ? (
-            <AnalyticsDashboard />
+            <AnalyticsDashboard role={user.role} />
           ) : activePage === "products" ? (
             <Products role={user.role} />
           ) : activePage === "mail" ? (

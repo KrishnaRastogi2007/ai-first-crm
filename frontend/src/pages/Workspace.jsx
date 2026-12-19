@@ -15,6 +15,7 @@ import ProductPicker from "../features/interactions/ProductPicker";
 import InteractionForm from "../features/interactions/InteractionForm";
 import ReviewPanel from "../features/compliance/ReviewPanel";
 import SpecializationPicker from "../features/hcps/SpecializationPicker";
+import HCPImportDialog from "../features/dataTransfer/HCPImportDialog";
 import { formatLabel as label } from "../utils/formatLabel";
 import "./Workspace.css";
 function productLabels(items) {
@@ -350,6 +351,7 @@ export default function Workspace({ page, title, user }) {
         </div>
         {!officer && fields[page] && (
           <div className="heading-actions">
+            {page === "hcps" && manager && <button type="button" onClick={() => edit("import-hcps")}>Import HCPs</button>}
             {page === "interactions" && (
               <button type="button" onClick={() => {
                 select(null);
@@ -620,9 +622,10 @@ export default function Workspace({ page, title, user }) {
         </footer>
       </div>
       {error && !mode && <p role="alert">{error}</p>}
+      {mode === "import-hcps" && <HCPImportDialog onClose={close} onImported={() => { turn(1); reload(value => value + 1); }} />}
       {bulkOpen && <BulkWhatsApp config={bulkConfig} hcpIds={bulkSelected}
         onClose={() => setBulkOpen(false)} />}
-      {mode && (
+      {mode && mode !== "import-hcps" && (
         <dialog open className={mode === "whatsapp" ? "whatsapp-dialog" : undefined}
           aria-label={mode === "whatsapp" ? "WhatsApp message" : "Record details"}>
           <div className="toolbar">
